@@ -3,7 +3,7 @@ pub mod protocol;
 pub mod state;
 
 use crate::protocol::{ClientMessage, ModerationAction, ServerMessage};
-use crate::state::{ActiveDialog, RoomSnapshot};
+use crate::state::{ActiveDialog, CameraFacing, NativeVideoEffectChange, RoomSnapshot};
 use std::sync::Mutex;
 use thiserror::Error;
 use url::Url;
@@ -25,6 +25,47 @@ pub enum NovaDialog {
     VisitorJoinMeeting,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum NovaCameraFacing {
+    Front,
+    Back,
+}
+
+impl From<NovaCameraFacing> for CameraFacing {
+    fn from(f: NovaCameraFacing) -> Self {
+        match f {
+            NovaCameraFacing::Front => Self::Front,
+            NovaCameraFacing::Back => Self::Back,
+        }
+    }
+}
+
+impl From<CameraFacing> for NovaCameraFacing {
+    fn from(f: CameraFacing) -> Self {
+        match f {
+            CameraFacing::Front => Self::Front,
+            CameraFacing::Back => Self::Back,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum NovaNativeVideoEffectChange {
+    NoChange,
+    Apply { name: String },
+    Clear,
+}
+
+impl From<NativeVideoEffectChange> for NovaNativeVideoEffectChange {
+    fn from(c: NativeVideoEffectChange) -> Self {
+        match c {
+            NativeVideoEffectChange::NoChange => Self::NoChange,
+            NativeVideoEffectChange::Apply { name } => Self::Apply { name },
+            NativeVideoEffectChange::Clear => Self::Clear,
+        }
+    }
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct NovaParsedMeetingUrl {
     pub ws_url: String,
@@ -32,6 +73,7 @@ pub struct NovaParsedMeetingUrl {
     pub room: String,
     pub token: Option<String>,
     pub visitor: bool,
+    pub native_video_effect: Option<String>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -118,6 +160,10 @@ pub struct NovaRoomSnapshot {
     pub active_dialog: Option<NovaDialog>,
     pub in_pip_mode: bool,
     pub show_visitor_join_dialog: bool,
+    pub native_video_effect: Option<String>,
+    pub active_native_video_effect: Option<String>,
+    pub virtual_background_disabled: bool,
+    pub camera_facing: NovaCameraFacing,
     pub in_lobby: bool,
     pub lobby_message: Option<String>,
     pub rejected_reason: Option<String>,
@@ -135,6 +181,12 @@ pub struct NovaRoomSnapshot {
     pub track_owners: Vec<NovaTrackOwner>,
 }
 
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct NovaNativeVideoEffectUpdate {
+    pub change: NovaNativeVideoEffectChange,
+    pub snapshot: NovaRoomSnapshot,
+}
+
 impl From<&RoomSnapshot> for NovaRoomSnapshot {
     fn from(s: &RoomSnapshot) -> Self {
         let self_id = s.self_id.as_deref();
@@ -148,6 +200,10 @@ impl From<&RoomSnapshot> for NovaRoomSnapshot {
             }),
             in_pip_mode: s.in_pip_mode,
             show_visitor_join_dialog: s.should_show_visitor_join_dialog(),
+            native_video_effect: s.native_video_effect.clone(),
+            active_native_video_effect: s.active_native_video_effect.clone(),
+            virtual_background_disabled: s.virtual_background_disabled,
+            camera_facing: s.camera_facing.into(),
             in_lobby: s.in_lobby,
             lobby_message: s.lobby_message.clone(),
             rejected_reason: s.rejected_reason.clone(),
@@ -280,17 +336,20 @@ pub fn safe_decode_uri(raw: String) -> String {
     } else {
         trimmed
     };
+    decode_percent_utf8(cleaned)
+}
 
-    let bytes = cleaned.as_bytes();
+fn decode_percent_utf8(input: &str) -> String {
+    let bytes = input.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' {
             if i + 2 >= bytes.len() {
-                return cleaned.to_string();
+                return input.to_string();
             }
             let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) else {
-                return cleaned.to_string();
+                return input.to_string();
             };
             out.push((hi << 4) | lo);
             i += 3;
@@ -299,7 +358,7 @@ pub fn safe_decode_uri(raw: String) -> String {
             i += 1;
         }
     }
-    String::from_utf8(out).unwrap_or_else(|_| cleaned.to_string())
+    String::from_utf8(out).unwrap_or_else(|_| input.to_string())
 }
 
 fn hex_val(b: u8) -> Option<u8> {
@@ -369,6 +428,12 @@ pub fn parse_nova_meeting_url(raw_url: String) -> Result<NovaParsedMeetingUrl, N
         .query_pairs()
         .find(|(k, _)| k == "visitor")
         .is_some_and(|(_, v)| v.eq_ignore_ascii_case("true") || v == "1");
+    let native_video_effect = parsed
+        .query_pairs()
+        .find(|(k, _)| k == "nativeVideoEffect")
+        .map(|(_, v)| v.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| parse_fragment_native_video_effect(parsed.fragment()));
 
     Ok(NovaParsedMeetingUrl {
         ws_url,
@@ -376,7 +441,26 @@ pub fn parse_nova_meeting_url(raw_url: String) -> Result<NovaParsedMeetingUrl, N
         room,
         token,
         visitor,
+        native_video_effect,
     })
+}
+
+fn parse_fragment_native_video_effect(fragment: Option<&str>) -> Option<String> {
+    let frag = fragment?;
+    for pair in frag.split('&') {
+        let Some((key, val)) = pair.split_once('=') else {
+            continue;
+        };
+        if key.trim() == "config.nativeVideoEffect" {
+            let decoded = decode_percent_utf8(val.trim());
+            let unquoted = decoded.trim().trim_matches(|c| c == '"' || c == '\'').trim();
+            if !unquoted.is_empty() {
+                return Some(unquoted.to_string());
+            }
+            return None;
+        }
+    }
+    None
 }
 
 /// Thread-safe client signaling & deterministic room state handle shared with Swift and Kotlin apps.
@@ -628,6 +712,42 @@ impl NovaClientCore {
         NovaRoomSnapshot::from(&*guard)
     }
 
+    pub fn set_native_video_effect(&self, effect_name: Option<String>) -> NovaNativeVideoEffectUpdate {
+        let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let change = guard.set_native_video_effect(effect_name).into();
+        NovaNativeVideoEffectUpdate {
+            change,
+            snapshot: NovaRoomSnapshot::from(&*guard),
+        }
+    }
+
+    pub fn set_virtual_background_disabled(&self, disabled: bool) -> NovaNativeVideoEffectUpdate {
+        let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let change = guard.set_virtual_background_disabled(disabled).into();
+        NovaNativeVideoEffectUpdate {
+            change,
+            snapshot: NovaRoomSnapshot::from(&*guard),
+        }
+    }
+
+    pub fn set_camera_facing(&self, facing: NovaCameraFacing) -> NovaNativeVideoEffectUpdate {
+        let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let change = guard.set_camera_facing(facing.into()).into();
+        NovaNativeVideoEffectUpdate {
+            change,
+            snapshot: NovaRoomSnapshot::from(&*guard),
+        }
+    }
+
+    pub fn set_local_camera_track(&self, track_id: Option<String>) -> NovaNativeVideoEffectUpdate {
+        let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let change = guard.set_local_camera_track(track_id).into();
+        NovaNativeVideoEffectUpdate {
+            change,
+            snapshot: NovaRoomSnapshot::from(&*guard),
+        }
+    }
+
     pub fn derive_e2ee_key_b64(&self, passphrase: String, generation: u32) -> Result<String, NovaCoreError> {
         let room = {
             let guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -655,6 +775,21 @@ mod tests {
         assert_eq!(short.ws_url, "wss://meet.nova.dev/ws/standup_01");
         assert!(short.visitor);
         assert!(!ok.visitor);
+        assert_eq!(short.native_video_effect, None);
+
+        let with_query_effect =
+            parse_nova_meeting_url("https://meet.nova.dev/room/standup?nativeVideoEffect=blur".into())
+                .expect("query effect");
+        assert_eq!(with_query_effect.native_video_effect.as_deref(), Some("blur"));
+
+        let with_frag_effect =
+            parse_nova_meeting_url(r#"https://meet.nova.dev/room/standup#config.nativeVideoEffect="studio""#.into())
+                .expect("fragment effect");
+        assert_eq!(with_frag_effect.native_video_effect.as_deref(), Some("studio"));
+
+        let with_empty_effect = parse_nova_meeting_url("https://meet.nova.dev/room/standup?nativeVideoEffect=".into())
+            .expect("empty effect");
+        assert_eq!(with_empty_effect.native_video_effect, None);
 
         assert!(parse_nova_meeting_url("https://meet.nova.dev/room/bad room!".into()).is_err());
         assert!(parse_nova_meeting_url("https://user:pass@meet.nova.dev/room/standup".into()).is_err());
@@ -808,5 +943,18 @@ mod tests {
         assert!(reset_snap.self_id.is_none());
         assert!(!reset_snap.is_visitor);
         assert!(reset_snap.visitor_promotion_requests.is_empty());
+
+        let effect_core = NovaClientCore::new("effects".into());
+        let u1 = effect_core.set_native_video_effect(Some("blur".into()));
+        assert_eq!(u1.change, NovaNativeVideoEffectChange::NoChange);
+        let u2 = effect_core.set_local_camera_track(Some("cam-1".into()));
+        assert_eq!(u2.change, NovaNativeVideoEffectChange::Apply { name: "blur".into() });
+        assert_eq!(u2.snapshot.active_native_video_effect.as_deref(), Some("blur"));
+        let u3 = effect_core.set_camera_facing(NovaCameraFacing::Back);
+        assert_eq!(u3.change, NovaNativeVideoEffectChange::Clear);
+        let u4 = effect_core.set_camera_facing(NovaCameraFacing::Front);
+        assert_eq!(u4.change, NovaNativeVideoEffectChange::Apply { name: "blur".into() });
+        let u5 = effect_core.set_virtual_background_disabled(true);
+        assert_eq!(u5.change, NovaNativeVideoEffectChange::Clear);
     }
 }

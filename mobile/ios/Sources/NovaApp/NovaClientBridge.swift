@@ -25,6 +25,54 @@ public struct MobileReaction: Identifiable {
     public let senderName: String
 }
 
+public protocol NovaVideoFrameProcessor: AnyObject {
+    /// Changes local camera frames before they are sent, e.g. to replace the background.
+    /// Called on the camera capture queue for each frame; return a replacement frame or `nil`
+    /// to pass through the original frame.
+    func processVideoFrame(_ frame: AnyObject) -> AnyObject?
+
+    /// Releases processor resources once after the final frame when the effect changes or track stops.
+    func releaseProcessor()
+}
+
+public extension NovaVideoFrameProcessor {
+    func releaseProcessor() {}
+}
+
+public final class NovaVideoFrameProcessorRegistry: @unchecked Sendable {
+    public static let shared = NovaVideoFrameProcessorRegistry()
+    private let lock = NSLock()
+    private var processors: [String: NovaVideoFrameProcessor] = [:]
+
+    private init() {}
+
+    public func register(_ processor: NovaVideoFrameProcessor, forName name: String) {
+        lock.lock()
+        let previous = processors.updateValue(processor, forKey: name)
+        lock.unlock()
+        previous?.releaseProcessor()
+    }
+
+    public func unregister(forName name: String) {
+        lock.lock()
+        let removed = processors.removeValue(forKey: name)
+        lock.unlock()
+        removed?.releaseProcessor()
+    }
+
+    public func processor(forName name: String) -> NovaVideoFrameProcessor? {
+        lock.lock()
+        defer { lock.unlock() }
+        return processors[name]
+    }
+
+    public func registeredNames() -> [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return Array(processors.keys).sorted()
+    }
+}
+
 public protocol NovaWebRtcAdapter: AnyObject {
     func startLocalPreview(audioMuted: Bool, videoMuted: Bool)
     func createInitialOffer(iceUrls: [String], onOfferSdp: @escaping (String) -> Void)
@@ -32,7 +80,12 @@ public protocol NovaWebRtcAdapter: AnyObject {
     func applyRemoteOfferAndCreateAnswer(sdp: String, onAnswerSdp: @escaping (String) -> Void)
     func setAudioMuted(_ muted: Bool)
     func setVideoMuted(_ muted: Bool)
+    func setNativeVideoEffect(_ name: String?)
     func stop()
+}
+
+public extension NovaWebRtcAdapter {
+    func setNativeVideoEffect(_ name: String?) {}
 }
 
 @MainActor
@@ -103,6 +156,7 @@ public final class NovaClientBridge: ObservableObject {
             let parsed = try parseNovaMeetingUrl(rawUrl: meetingUrl)
             core = NovaClientCore(room: parsed.room)
             snapshot = core.snapshot()
+            setNativeVideoEffect(parsed.nativeVideoEffect)
             initialOfferSent = false
             self.displayName = displayName
             let isVisitor = joinAsVisitor || parsed.visitor
@@ -286,6 +340,42 @@ public final class NovaClientBridge: ObservableObject {
 
     public func setPipMode(_ enabled: Bool) {
         snapshot = core.setPipMode(enabled: enabled)
+    }
+
+    public static func registerVideoFrameProcessor(_ processor: NovaVideoFrameProcessor, forName name: String) {
+        NovaVideoFrameProcessorRegistry.shared.register(processor, forName: name)
+    }
+
+    public static func unregisterVideoFrameProcessor(forName name: String) {
+        NovaVideoFrameProcessorRegistry.shared.unregister(forName: name)
+    }
+
+    public func setNativeVideoEffect(_ effectName: String?) {
+        applyEffectUpdate(core.setNativeVideoEffect(effectName: effectName))
+    }
+
+    public func setVirtualBackgroundDisabled(_ disabled: Bool) {
+        applyEffectUpdate(core.setVirtualBackgroundDisabled(disabled: disabled))
+    }
+
+    public func setCameraFacing(_ facing: NovaCameraFacing) {
+        applyEffectUpdate(core.setCameraFacing(facing: facing))
+    }
+
+    public func setLocalCameraTrack(_ trackId: String?) {
+        applyEffectUpdate(core.setLocalCameraTrack(trackId: trackId))
+    }
+
+    private func applyEffectUpdate(_ update: NovaNativeVideoEffectUpdate) {
+        snapshot = update.snapshot
+        switch update.change {
+        case .noChange:
+            break
+        case .apply(let name):
+            rtcAdapter?.setNativeVideoEffect(name)
+        case .clear:
+            rtcAdapter?.setNativeVideoEffect(nil)
+        }
     }
 
     public func savePrefs() {

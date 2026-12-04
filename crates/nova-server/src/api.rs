@@ -122,6 +122,7 @@ async fn get_config(State(st): State<ApiState>) -> impl IntoResponse {
             "visitorPromotionApi": true,
             "audioTest": true,
             "participantVolume": true,
+            "nativeVideoEffect": true,
             "nativeMobile": ["ios-swiftui-uniffi", "android-compose-uniffi"]
         }
     }))

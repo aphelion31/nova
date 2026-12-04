@@ -692,7 +692,15 @@ public protocol NovaClientCoreProtocol: AnyObject, Sendable {
     
     func reset()  -> NovaRoomSnapshot
     
+    func setCameraFacing(facing: NovaCameraFacing)  -> NovaNativeVideoEffectUpdate
+    
+    func setLocalCameraTrack(trackId: String?)  -> NovaNativeVideoEffectUpdate
+    
+    func setNativeVideoEffect(effectName: String?)  -> NovaNativeVideoEffectUpdate
+    
     func setPipMode(enabled: Bool)  -> NovaRoomSnapshot
+    
+    func setVirtualBackgroundDisabled(disabled: Bool)  -> NovaNativeVideoEffectUpdate
     
     func snapshot()  -> NovaRoomSnapshot
     
@@ -1031,12 +1039,52 @@ open func reset() -> NovaRoomSnapshot  {
 })
 }
     
+open func setCameraFacing(facing: NovaCameraFacing) -> NovaNativeVideoEffectUpdate  {
+    return try!  FfiConverterTypeNovaNativeVideoEffectUpdate_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_nova_core_fn_method_novaclientcore_set_camera_facing(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeNovaCameraFacing_lower(facing),uniffiCallStatus
+    )
+})
+}
+    
+open func setLocalCameraTrack(trackId: String?) -> NovaNativeVideoEffectUpdate  {
+    return try!  FfiConverterTypeNovaNativeVideoEffectUpdate_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_nova_core_fn_method_novaclientcore_set_local_camera_track(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(trackId),uniffiCallStatus
+    )
+})
+}
+    
+open func setNativeVideoEffect(effectName: String?) -> NovaNativeVideoEffectUpdate  {
+    return try!  FfiConverterTypeNovaNativeVideoEffectUpdate_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_nova_core_fn_method_novaclientcore_set_native_video_effect(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(effectName),uniffiCallStatus
+    )
+})
+}
+    
 open func setPipMode(enabled: Bool) -> NovaRoomSnapshot  {
     return try!  FfiConverterTypeNovaRoomSnapshot_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_nova_core_fn_method_novaclientcore_set_pip_mode(
             self.uniffiCloneHandle(),
         FfiConverterBool.lower(enabled),uniffiCallStatus
+    )
+})
+}
+    
+open func setVirtualBackgroundDisabled(disabled: Bool) -> NovaNativeVideoEffectUpdate  {
+    return try!  FfiConverterTypeNovaNativeVideoEffectUpdate_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_nova_core_fn_method_novaclientcore_set_virtual_background_disabled(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(disabled),uniffiCallStatus
     )
 })
 }
@@ -1280,21 +1328,77 @@ public func FfiConverterTypeNovaLobbyEntry_lift(_ buf: RustBuffer) throws -> Nov
 }
 
 
+public struct NovaNativeVideoEffectUpdate: Equatable, Hashable {
+    public var change: NovaNativeVideoEffectChange
+    public var snapshot: NovaRoomSnapshot
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(change: NovaNativeVideoEffectChange, snapshot: NovaRoomSnapshot) {
+        self.change = change
+        self.snapshot = snapshot
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NovaNativeVideoEffectUpdate: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNovaNativeVideoEffectUpdate: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NovaNativeVideoEffectUpdate {
+        return
+            try NovaNativeVideoEffectUpdate(
+                change: FfiConverterTypeNovaNativeVideoEffectChange.read(from: &buf), 
+                snapshot: FfiConverterTypeNovaRoomSnapshot.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NovaNativeVideoEffectUpdate, into buf: inout [UInt8]) {
+        FfiConverterTypeNovaNativeVideoEffectChange.write(value.change, into: &buf)
+        FfiConverterTypeNovaRoomSnapshot.write(value.snapshot, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNovaNativeVideoEffectUpdate_lift(_ buf: RustBuffer) throws -> NovaNativeVideoEffectUpdate {
+    return try FfiConverterTypeNovaNativeVideoEffectUpdate.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNovaNativeVideoEffectUpdate_lower(_ value: NovaNativeVideoEffectUpdate) -> RustBuffer {
+    return FfiConverterTypeNovaNativeVideoEffectUpdate.lower(value)
+}
+
+
 public struct NovaParsedMeetingUrl: Equatable, Hashable {
     public var wsUrl: String
     public var httpOrigin: String
     public var room: String
     public var token: String?
     public var visitor: Bool
+    public var nativeVideoEffect: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(wsUrl: String, httpOrigin: String, room: String, token: String?, visitor: Bool) {
+    public init(wsUrl: String, httpOrigin: String, room: String, token: String?, visitor: Bool, nativeVideoEffect: String?) {
         self.wsUrl = wsUrl
         self.httpOrigin = httpOrigin
         self.room = room
         self.token = token
         self.visitor = visitor
+        self.nativeVideoEffect = nativeVideoEffect
     }
 
     
@@ -1317,7 +1421,8 @@ public struct FfiConverterTypeNovaParsedMeetingUrl: FfiConverterRustBuffer {
                 httpOrigin: FfiConverterString.read(from: &buf), 
                 room: FfiConverterString.read(from: &buf), 
                 token: FfiConverterOptionString.read(from: &buf), 
-                visitor: FfiConverterBool.read(from: &buf)
+                visitor: FfiConverterBool.read(from: &buf), 
+                nativeVideoEffect: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -1327,6 +1432,7 @@ public struct FfiConverterTypeNovaParsedMeetingUrl: FfiConverterRustBuffer {
         FfiConverterString.write(value.room, into: &buf)
         FfiConverterOptionString.write(value.token, into: &buf)
         FfiConverterBool.write(value.visitor, into: &buf)
+        FfiConverterOptionString.write(value.nativeVideoEffect, into: &buf)
     }
 }
 
@@ -1630,6 +1736,10 @@ public struct NovaRoomSnapshot: Equatable, Hashable {
     public var activeDialog: NovaDialog?
     public var inPipMode: Bool
     public var showVisitorJoinDialog: Bool
+    public var nativeVideoEffect: String?
+    public var activeNativeVideoEffect: String?
+    public var virtualBackgroundDisabled: Bool
+    public var cameraFacing: NovaCameraFacing
     public var inLobby: Bool
     public var lobbyMessage: String?
     public var rejectedReason: String?
@@ -1648,7 +1758,7 @@ public struct NovaRoomSnapshot: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(selfId: String?, room: String, isModerator: Bool, isVisitor: Bool, activeDialog: NovaDialog?, inPipMode: Bool, showVisitorJoinDialog: Bool, inLobby: Bool, lobbyMessage: String?, rejectedReason: String?, lastError: String?, activeSpeakerId: String?, participants: [NovaParticipant], lobby: [NovaLobbyEntry], visitorPromotionRequests: [NovaVisitorPromotionRequest], messages: [NovaChatMessage], polls: [NovaPoll], breakouts: [NovaBreakoutRoom], security: NovaRoomSecurity, sdpAnswer: String?, pendingRenegotiateSdp: String?, trackOwners: [NovaTrackOwner]) {
+    public init(selfId: String?, room: String, isModerator: Bool, isVisitor: Bool, activeDialog: NovaDialog?, inPipMode: Bool, showVisitorJoinDialog: Bool, nativeVideoEffect: String?, activeNativeVideoEffect: String?, virtualBackgroundDisabled: Bool, cameraFacing: NovaCameraFacing, inLobby: Bool, lobbyMessage: String?, rejectedReason: String?, lastError: String?, activeSpeakerId: String?, participants: [NovaParticipant], lobby: [NovaLobbyEntry], visitorPromotionRequests: [NovaVisitorPromotionRequest], messages: [NovaChatMessage], polls: [NovaPoll], breakouts: [NovaBreakoutRoom], security: NovaRoomSecurity, sdpAnswer: String?, pendingRenegotiateSdp: String?, trackOwners: [NovaTrackOwner]) {
         self.selfId = selfId
         self.room = room
         self.isModerator = isModerator
@@ -1656,6 +1766,10 @@ public struct NovaRoomSnapshot: Equatable, Hashable {
         self.activeDialog = activeDialog
         self.inPipMode = inPipMode
         self.showVisitorJoinDialog = showVisitorJoinDialog
+        self.nativeVideoEffect = nativeVideoEffect
+        self.activeNativeVideoEffect = activeNativeVideoEffect
+        self.virtualBackgroundDisabled = virtualBackgroundDisabled
+        self.cameraFacing = cameraFacing
         self.inLobby = inLobby
         self.lobbyMessage = lobbyMessage
         self.rejectedReason = rejectedReason
@@ -1696,6 +1810,10 @@ public struct FfiConverterTypeNovaRoomSnapshot: FfiConverterRustBuffer {
                 activeDialog: FfiConverterOptionTypeNovaDialog.read(from: &buf), 
                 inPipMode: FfiConverterBool.read(from: &buf), 
                 showVisitorJoinDialog: FfiConverterBool.read(from: &buf), 
+                nativeVideoEffect: FfiConverterOptionString.read(from: &buf), 
+                activeNativeVideoEffect: FfiConverterOptionString.read(from: &buf), 
+                virtualBackgroundDisabled: FfiConverterBool.read(from: &buf), 
+                cameraFacing: FfiConverterTypeNovaCameraFacing.read(from: &buf), 
                 inLobby: FfiConverterBool.read(from: &buf), 
                 lobbyMessage: FfiConverterOptionString.read(from: &buf), 
                 rejectedReason: FfiConverterOptionString.read(from: &buf), 
@@ -1722,6 +1840,10 @@ public struct FfiConverterTypeNovaRoomSnapshot: FfiConverterRustBuffer {
         FfiConverterOptionTypeNovaDialog.write(value.activeDialog, into: &buf)
         FfiConverterBool.write(value.inPipMode, into: &buf)
         FfiConverterBool.write(value.showVisitorJoinDialog, into: &buf)
+        FfiConverterOptionString.write(value.nativeVideoEffect, into: &buf)
+        FfiConverterOptionString.write(value.activeNativeVideoEffect, into: &buf)
+        FfiConverterBool.write(value.virtualBackgroundDisabled, into: &buf)
+        FfiConverterTypeNovaCameraFacing.write(value.cameraFacing, into: &buf)
         FfiConverterBool.write(value.inLobby, into: &buf)
         FfiConverterOptionString.write(value.lobbyMessage, into: &buf)
         FfiConverterOptionString.write(value.rejectedReason, into: &buf)
@@ -1866,6 +1988,72 @@ public func FfiConverterTypeNovaVisitorPromotionRequest_lift(_ buf: RustBuffer) 
 @Sendable public func FfiConverterTypeNovaVisitorPromotionRequest_lower(_ value: NovaVisitorPromotionRequest) -> RustBuffer {
     return FfiConverterTypeNovaVisitorPromotionRequest.lower(value)
 }
+
+
+
+public enum NovaCameraFacing: Equatable, Hashable {
+    
+    case front
+    case back
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension NovaCameraFacing: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNovaCameraFacing: FfiConverterRustBuffer {
+    typealias SwiftType = NovaCameraFacing
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NovaCameraFacing {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .front
+        
+        case 2: return .back
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: NovaCameraFacing, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .front:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .back:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNovaCameraFacing_lift(_ buf: RustBuffer) throws -> NovaCameraFacing {
+    return try FfiConverterTypeNovaCameraFacing.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNovaCameraFacing_lower(_ value: NovaCameraFacing) -> RustBuffer {
+    return FfiConverterTypeNovaCameraFacing.lower(value)
+}
+
 
 
 public 
@@ -2018,6 +2206,82 @@ public func FfiConverterTypeNovaDialog_lift(_ buf: RustBuffer) throws -> NovaDia
 #endif
 @Sendable public func FfiConverterTypeNovaDialog_lower(_ value: NovaDialog) -> RustBuffer {
     return FfiConverterTypeNovaDialog.lower(value)
+}
+
+
+
+
+public enum NovaNativeVideoEffectChange: Equatable, Hashable {
+    
+    case noChange
+    case apply(name: String
+    )
+    case clear
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension NovaNativeVideoEffectChange: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNovaNativeVideoEffectChange: FfiConverterRustBuffer {
+    typealias SwiftType = NovaNativeVideoEffectChange
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NovaNativeVideoEffectChange {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .noChange
+        
+        case 2: return .apply(name: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .clear
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: NovaNativeVideoEffectChange, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .noChange:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .apply(name):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(name, into: &buf)
+            
+        
+        case .clear:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNovaNativeVideoEffectChange_lift(_ buf: RustBuffer) throws -> NovaNativeVideoEffectChange {
+    return try FfiConverterTypeNovaNativeVideoEffectChange.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNovaNativeVideoEffectChange_lower(_ value: NovaNativeVideoEffectChange) -> RustBuffer {
+    return FfiConverterTypeNovaNativeVideoEffectChange.lower(value)
 }
 
 
@@ -2450,7 +2714,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nova_core_checksum_method_novaclientcore_reset() != 15165) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_nova_core_checksum_method_novaclientcore_set_camera_facing() != 46424) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nova_core_checksum_method_novaclientcore_set_local_camera_track() != 47388) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nova_core_checksum_method_novaclientcore_set_native_video_effect() != 15698) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_nova_core_checksum_method_novaclientcore_set_pip_mode() != 3801) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nova_core_checksum_method_novaclientcore_set_virtual_background_disabled() != 8351) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nova_core_checksum_method_novaclientcore_snapshot() != 24139) {

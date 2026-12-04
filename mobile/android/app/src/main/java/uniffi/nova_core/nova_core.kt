@@ -789,7 +789,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_nova_core_checksum_method_novaclientcore_reset(
     ): Int
+    external fun uniffi_nova_core_checksum_method_novaclientcore_set_camera_facing(
+    ): Int
+    external fun uniffi_nova_core_checksum_method_novaclientcore_set_local_camera_track(
+    ): Int
+    external fun uniffi_nova_core_checksum_method_novaclientcore_set_native_video_effect(
+    ): Int
     external fun uniffi_nova_core_checksum_method_novaclientcore_set_pip_mode(
+    ): Int
+    external fun uniffi_nova_core_checksum_method_novaclientcore_set_virtual_background_disabled(
     ): Int
     external fun uniffi_nova_core_checksum_method_novaclientcore_snapshot(
     ): Int
@@ -872,7 +880,15 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_nova_core_fn_method_novaclientcore_reset(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_nova_core_fn_method_novaclientcore_set_camera_facing(`ptr`: Long,`facing`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_nova_core_fn_method_novaclientcore_set_local_camera_track(`ptr`: Long,`trackId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_nova_core_fn_method_novaclientcore_set_native_video_effect(`ptr`: Long,`effectName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_nova_core_fn_method_novaclientcore_set_pip_mode(`ptr`: Long,`enabled`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_nova_core_fn_method_novaclientcore_set_virtual_background_disabled(`ptr`: Long,`disabled`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_nova_core_fn_method_novaclientcore_snapshot(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1085,7 +1101,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_nova_core_checksum_method_novaclientcore_reset() and 0xFFFF) != 15165) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_nova_core_checksum_method_novaclientcore_set_camera_facing() and 0xFFFF) != 46424) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_nova_core_checksum_method_novaclientcore_set_local_camera_track() and 0xFFFF) != 47388) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_nova_core_checksum_method_novaclientcore_set_native_video_effect() and 0xFFFF) != 15698) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_nova_core_checksum_method_novaclientcore_set_pip_mode() and 0xFFFF) != 3801) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_nova_core_checksum_method_novaclientcore_set_virtual_background_disabled() and 0xFFFF) != 8351) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_nova_core_checksum_method_novaclientcore_snapshot() and 0xFFFF) != 24139) {
@@ -1597,7 +1625,15 @@ public interface NovaClientCoreInterface {
     
     fun `reset`(): NovaRoomSnapshot
     
+    fun `setCameraFacing`(`facing`: NovaCameraFacing): NovaNativeVideoEffectUpdate
+    
+    fun `setLocalCameraTrack`(`trackId`: kotlin.String?): NovaNativeVideoEffectUpdate
+    
+    fun `setNativeVideoEffect`(`effectName`: kotlin.String?): NovaNativeVideoEffectUpdate
+    
     fun `setPipMode`(`enabled`: kotlin.Boolean): NovaRoomSnapshot
+    
+    fun `setVirtualBackgroundDisabled`(`disabled`: kotlin.Boolean): NovaNativeVideoEffectUpdate
     
     fun `snapshot`(): NovaRoomSnapshot
     
@@ -2114,6 +2150,48 @@ open class NovaClientCore: Disposable, AutoCloseable, NovaClientCoreInterface
     }
     
 
+    override fun `setCameraFacing`(`facing`: NovaCameraFacing): NovaNativeVideoEffectUpdate {
+            return FfiConverterTypeNovaNativeVideoEffectUpdate.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_nova_core_fn_method_novaclientcore_set_camera_facing(
+        it,
+        
+        FfiConverterTypeNovaCameraFacing.lower(`facing`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `setLocalCameraTrack`(`trackId`: kotlin.String?): NovaNativeVideoEffectUpdate {
+            return FfiConverterTypeNovaNativeVideoEffectUpdate.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_nova_core_fn_method_novaclientcore_set_local_camera_track(
+        it,
+        
+        FfiConverterOptionalString.lower(`trackId`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `setNativeVideoEffect`(`effectName`: kotlin.String?): NovaNativeVideoEffectUpdate {
+            return FfiConverterTypeNovaNativeVideoEffectUpdate.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_nova_core_fn_method_novaclientcore_set_native_video_effect(
+        it,
+        
+        FfiConverterOptionalString.lower(`effectName`),_status)
+}
+    }
+    )
+    }
+    
+
     override fun `setPipMode`(`enabled`: kotlin.Boolean): NovaRoomSnapshot {
             return FfiConverterTypeNovaRoomSnapshot.lift(
     callWithHandle {
@@ -2122,6 +2200,20 @@ open class NovaClientCore: Disposable, AutoCloseable, NovaClientCoreInterface
         it,
         
         FfiConverterBoolean.lower(`enabled`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `setVirtualBackgroundDisabled`(`disabled`: kotlin.Boolean): NovaNativeVideoEffectUpdate {
+            return FfiConverterTypeNovaNativeVideoEffectUpdate.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_nova_core_fn_method_novaclientcore_set_virtual_background_disabled(
+        it,
+        
+        FfiConverterBoolean.lower(`disabled`),_status)
 }
     }
     )
@@ -2320,6 +2412,44 @@ public object FfiConverterTypeNovaLobbyEntry: FfiConverterRustBuffer<NovaLobbyEn
 
 
 
+data class NovaNativeVideoEffectUpdate (
+    var `change`: NovaNativeVideoEffectChange
+    , 
+    var `snapshot`: NovaRoomSnapshot
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNovaNativeVideoEffectUpdate: FfiConverterRustBuffer<NovaNativeVideoEffectUpdate> {
+    override fun read(buf: ByteBuffer): NovaNativeVideoEffectUpdate {
+        return NovaNativeVideoEffectUpdate(
+            FfiConverterTypeNovaNativeVideoEffectChange.read(buf),
+            FfiConverterTypeNovaRoomSnapshot.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NovaNativeVideoEffectUpdate) = (
+            FfiConverterTypeNovaNativeVideoEffectChange.allocationSize(value.`change`) +
+            FfiConverterTypeNovaRoomSnapshot.allocationSize(value.`snapshot`)
+    )
+
+    override fun write(value: NovaNativeVideoEffectUpdate, buf: ByteBuffer) {
+            FfiConverterTypeNovaNativeVideoEffectChange.write(value.`change`, buf)
+            FfiConverterTypeNovaRoomSnapshot.write(value.`snapshot`, buf)
+    }
+}
+
+
+
 data class NovaParsedMeetingUrl (
     var `wsUrl`: kotlin.String
     , 
@@ -2330,6 +2460,8 @@ data class NovaParsedMeetingUrl (
     var `token`: kotlin.String?
     , 
     var `visitor`: kotlin.Boolean
+    , 
+    var `nativeVideoEffect`: kotlin.String?
     
 ){
     
@@ -2351,6 +2483,7 @@ public object FfiConverterTypeNovaParsedMeetingUrl: FfiConverterRustBuffer<NovaP
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -2359,7 +2492,8 @@ public object FfiConverterTypeNovaParsedMeetingUrl: FfiConverterRustBuffer<NovaP
             FfiConverterString.allocationSize(value.`httpOrigin`) +
             FfiConverterString.allocationSize(value.`room`) +
             FfiConverterOptionalString.allocationSize(value.`token`) +
-            FfiConverterBoolean.allocationSize(value.`visitor`)
+            FfiConverterBoolean.allocationSize(value.`visitor`) +
+            FfiConverterOptionalString.allocationSize(value.`nativeVideoEffect`)
     )
 
     override fun write(value: NovaParsedMeetingUrl, buf: ByteBuffer) {
@@ -2368,6 +2502,7 @@ public object FfiConverterTypeNovaParsedMeetingUrl: FfiConverterRustBuffer<NovaP
             FfiConverterString.write(value.`room`, buf)
             FfiConverterOptionalString.write(value.`token`, buf)
             FfiConverterBoolean.write(value.`visitor`, buf)
+            FfiConverterOptionalString.write(value.`nativeVideoEffect`, buf)
     }
 }
 
@@ -2615,6 +2750,14 @@ data class NovaRoomSnapshot (
     , 
     var `showVisitorJoinDialog`: kotlin.Boolean
     , 
+    var `nativeVideoEffect`: kotlin.String?
+    , 
+    var `activeNativeVideoEffect`: kotlin.String?
+    , 
+    var `virtualBackgroundDisabled`: kotlin.Boolean
+    , 
+    var `cameraFacing`: NovaCameraFacing
+    , 
     var `inLobby`: kotlin.Boolean
     , 
     var `lobbyMessage`: kotlin.String?
@@ -2667,6 +2810,10 @@ public object FfiConverterTypeNovaRoomSnapshot: FfiConverterRustBuffer<NovaRoomS
             FfiConverterOptionalTypeNovaDialog.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypeNovaCameraFacing.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
@@ -2693,6 +2840,10 @@ public object FfiConverterTypeNovaRoomSnapshot: FfiConverterRustBuffer<NovaRoomS
             FfiConverterOptionalTypeNovaDialog.allocationSize(value.`activeDialog`) +
             FfiConverterBoolean.allocationSize(value.`inPipMode`) +
             FfiConverterBoolean.allocationSize(value.`showVisitorJoinDialog`) +
+            FfiConverterOptionalString.allocationSize(value.`nativeVideoEffect`) +
+            FfiConverterOptionalString.allocationSize(value.`activeNativeVideoEffect`) +
+            FfiConverterBoolean.allocationSize(value.`virtualBackgroundDisabled`) +
+            FfiConverterTypeNovaCameraFacing.allocationSize(value.`cameraFacing`) +
             FfiConverterBoolean.allocationSize(value.`inLobby`) +
             FfiConverterOptionalString.allocationSize(value.`lobbyMessage`) +
             FfiConverterOptionalString.allocationSize(value.`rejectedReason`) +
@@ -2718,6 +2869,10 @@ public object FfiConverterTypeNovaRoomSnapshot: FfiConverterRustBuffer<NovaRoomS
             FfiConverterOptionalTypeNovaDialog.write(value.`activeDialog`, buf)
             FfiConverterBoolean.write(value.`inPipMode`, buf)
             FfiConverterBoolean.write(value.`showVisitorJoinDialog`, buf)
+            FfiConverterOptionalString.write(value.`nativeVideoEffect`, buf)
+            FfiConverterOptionalString.write(value.`activeNativeVideoEffect`, buf)
+            FfiConverterBoolean.write(value.`virtualBackgroundDisabled`, buf)
+            FfiConverterTypeNovaCameraFacing.write(value.`cameraFacing`, buf)
             FfiConverterBoolean.write(value.`inLobby`, buf)
             FfiConverterOptionalString.write(value.`lobbyMessage`, buf)
             FfiConverterOptionalString.write(value.`rejectedReason`, buf)
@@ -2816,6 +2971,40 @@ public object FfiConverterTypeNovaVisitorPromotionRequest: FfiConverterRustBuffe
             FfiConverterLong.write(value.`requestedAt`, buf)
     }
 }
+
+
+
+
+enum class NovaCameraFacing {
+    
+    FRONT,
+    BACK;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNovaCameraFacing: FfiConverterRustBuffer<NovaCameraFacing> {
+    override fun read(buf: ByteBuffer) = try {
+        NovaCameraFacing.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: NovaCameraFacing) = 4UL
+
+    override fun write(value: NovaCameraFacing, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
 
 
 
@@ -2949,6 +3138,93 @@ public object FfiConverterTypeNovaDialog: FfiConverterRustBuffer<NovaDialog> {
 
     override fun write(value: NovaDialog, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+sealed class NovaNativeVideoEffectChange {
+    
+    object NoChange : NovaNativeVideoEffectChange()
+    
+    
+    data class Apply(
+        val `name`: kotlin.String) : NovaNativeVideoEffectChange()
+        
+    {
+        
+
+        companion object
+    }
+    
+    object Clear : NovaNativeVideoEffectChange()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNovaNativeVideoEffectChange : FfiConverterRustBuffer<NovaNativeVideoEffectChange>{
+    override fun read(buf: ByteBuffer): NovaNativeVideoEffectChange {
+        return when(buf.getInt()) {
+            1 -> NovaNativeVideoEffectChange.NoChange
+            2 -> NovaNativeVideoEffectChange.Apply(
+                FfiConverterString.read(buf),
+                )
+            3 -> NovaNativeVideoEffectChange.Clear
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: NovaNativeVideoEffectChange): ULong = when(value) {
+        is NovaNativeVideoEffectChange.NoChange -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is NovaNativeVideoEffectChange.Apply -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`name`)
+            )
+        }
+        is NovaNativeVideoEffectChange.Clear -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: NovaNativeVideoEffectChange, buf: ByteBuffer) {
+        when(value) {
+            is NovaNativeVideoEffectChange.NoChange -> {
+                buf.putInt(1)
+                Unit
+            }
+            is NovaNativeVideoEffectChange.Apply -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`name`, buf)
+                Unit
+            }
+            is NovaNativeVideoEffectChange.Clear -> {
+                buf.putInt(3)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 

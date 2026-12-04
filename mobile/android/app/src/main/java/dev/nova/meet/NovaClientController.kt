@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,7 +18,10 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
+import uniffi.nova_core.NovaCameraFacing
 import uniffi.nova_core.NovaClientCore
+import uniffi.nova_core.NovaNativeVideoEffectChange
+import uniffi.nova_core.NovaNativeVideoEffectUpdate
 import uniffi.nova_core.NovaRoomSnapshot
 import uniffi.nova_core.parseNovaMeetingUrl
 
@@ -30,12 +34,47 @@ enum class AudioRoute(val label: String) {
     BLUETOOTH("Bluetooth")
 }
 
+/**
+ * Processes local camera frames before they are sent, e.g. to replace the background.
+ * Runs on the capture thread; return a frame it owns or null to pass through the original frame.
+ * [release] is called once after the last [process] when the effect changes or the track is disposed.
+ */
+interface NovaVideoFrameProcessor {
+    fun process(frame: Any): Any?
+    fun release() {}
+}
+
+fun interface NovaVideoFrameProcessorFactory {
+    fun build(): NovaVideoFrameProcessor
+}
+
+/**
+ * Process-wide registry mapping `nativeVideoEffect` config names to processor factories.
+ * Register before joining a conference so the WebRTC adapter can look up active processors lock-free.
+ */
+object NovaVideoFrameProcessorRegistry {
+    private val factories = ConcurrentHashMap<String, NovaVideoFrameProcessorFactory>()
+
+    @JvmStatic
+    fun registerVideoFrameProcessor(name: String, factory: NovaVideoFrameProcessorFactory) {
+        factories[name] = factory
+    }
+
+    @JvmStatic
+    fun unregisterVideoFrameProcessor(name: String): Boolean = factories.remove(name) != null
+
+    fun buildProcessor(name: String): NovaVideoFrameProcessor? = factories[name]?.build()
+
+    fun registeredNames(): Set<String> = factories.keys.toSet()
+}
+
 interface AndroidWebRtcAdapter {
     fun createInitialOffer(onOfferSdp: (String) -> Unit)
     fun applyAnswer(sdp: String)
     fun applyRemoteOfferAndCreateAnswer(sdp: String, onAnswerSdp: (String) -> Unit)
     fun setAudioMuted(muted: Boolean)
     fun setVideoMuted(muted: Boolean)
+    fun setNativeVideoEffect(effectName: String?) {}
     fun stop()
 }
 
@@ -142,6 +181,7 @@ class NovaClientController(
             val parsed = parseNovaMeetingUrl(meetingUrl)
             core = NovaClientCore(parsed.room)
             _snapshot.value = core.snapshot()
+            setNativeVideoEffect(parsed.nativeVideoEffect)
             initialOfferSent = false
             _displayName.value = displayName
             val isVisitor = joinAsVisitor || parsed.visitor
@@ -416,6 +456,31 @@ class NovaClientController(
 
     fun setPipMode(enabled: Boolean) {
         _snapshot.value = core.setPipMode(enabled)
+    }
+
+    fun setNativeVideoEffect(effectName: String?) {
+        applyEffectUpdate(core.setNativeVideoEffect(effectName))
+    }
+
+    fun setVirtualBackgroundDisabled(disabled: Boolean) {
+        applyEffectUpdate(core.setVirtualBackgroundDisabled(disabled))
+    }
+
+    fun setCameraFacing(facing: NovaCameraFacing) {
+        applyEffectUpdate(core.setCameraFacing(facing))
+    }
+
+    fun setLocalCameraTrack(trackId: String?) {
+        applyEffectUpdate(core.setLocalCameraTrack(trackId))
+    }
+
+    private fun applyEffectUpdate(update: NovaNativeVideoEffectUpdate) {
+        _snapshot.value = update.snapshot
+        when (val change = update.change) {
+            is NovaNativeVideoEffectChange.NoChange -> Unit
+            is NovaNativeVideoEffectChange.Apply -> rtcAdapter?.setNativeVideoEffect(change.name)
+            is NovaNativeVideoEffectChange.Clear -> rtcAdapter?.setNativeVideoEffect(null)
+        }
     }
 
     fun leave() {
