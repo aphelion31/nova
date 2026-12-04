@@ -44,6 +44,7 @@ async fn serve_config_js(State(st): State<CompatState>, headers: HeaderMap) -> i
         "enableLobbyChat": true,
         "e2ee": { "enabled": true },
         "p2p": { "enabled": false },
+        "prejoinConfig": { "showAudioTest": true },
         "visitors": { "showJoinMeetingDialog": true },
         "iceServers": [{ "urls": ice_urls }],
         "testing": { "sfu": "str0m" },
@@ -104,7 +105,10 @@ async fn serve_external_api_js() -> impl IntoResponse {
     subject: "subject",
     password: "password",
     sendChatMessage: "send-chat-message",
-    muteEveryone: "mute-everyone"
+    muteEveryone: "mute-everyone",
+    approveVisitor: "approve-visitor",
+    rejectVisitor: "reject-visitor",
+    demoteToVisitor: "demote-to-visitor"
   };
 
   function NovaMeetExternalAPI(domain, options) {
@@ -115,6 +119,7 @@ async fn serve_external_api_js() -> impl IntoResponse {
     this._audioMuted = false;
     this._videoMuted = false;
     this._participants = [];
+    this._visitorPromotionRequests = [];
 
     var proto = options.ssl === false ? "http:" : (global.location.protocol === "https:" ? "https:" : "http:");
     var base = /^https?:\/\//i.test(this._domain) ? this._domain.replace(/\/$/, "") : proto + "//" + this._domain;
@@ -150,6 +155,21 @@ async fn serve_external_api_js() -> impl IntoResponse {
       if (type === "participantsSnapshot" && Array.isArray(payload.participants)) {
         self._participants = payload.participants;
         return;
+      }
+      if (type === "visitorPromotionRequestsSnapshot" && Array.isArray(payload.requests)) {
+        self._visitorPromotionRequests = payload.requests.slice();
+        return;
+      }
+      if (type === "visitorPromotionRequested" && payload.id) {
+        var reqItem = { id: payload.id, displayName: payload.displayName || "" };
+        var idx = self._visitorPromotionRequests.findIndex(function (r) { return r.id === reqItem.id; });
+        if (idx >= 0) self._visitorPromotionRequests[idx] = reqItem;
+        else self._visitorPromotionRequests.push(reqItem);
+      }
+      if (type === "visitorPromotionRequestCleared" && payload.id) {
+        self._visitorPromotionRequests = self._visitorPromotionRequests.filter(function (r) {
+          return r.id !== payload.id;
+        });
       }
       var cbs = self._listeners[type] || [];
       for (var i = 0; i < cbs.length; i++) {
@@ -201,6 +221,10 @@ async fn serve_external_api_js() -> impl IntoResponse {
 
   NovaMeetExternalAPI.prototype.getNumberOfParticipants = function () {
     return this._participants.length;
+  };
+
+  NovaMeetExternalAPI.prototype.getVisitorPromotionRequests = function () {
+    return Promise.resolve(this._visitorPromotionRequests.slice());
   };
 
   NovaMeetExternalAPI.prototype.isAudioMuted = function () {

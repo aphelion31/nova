@@ -5,6 +5,20 @@ struct ParticipantsSheet: View {
 
     var body: some View {
         List {
+            if bridge.snapshot.isModerator && !bridge.snapshot.visitorPromotionRequests.isEmpty {
+                Section("Visitor Requests (\(bridge.snapshot.visitorPromotionRequests.count))") {
+                    ForEach(bridge.snapshot.visitorPromotionRequests, id: \.id) { req in
+                        HStack {
+                            Text(req.displayName)
+                            Spacer()
+                            Button("Approve") { bridge.answerVisitorPromotion(peerId: req.id, approve: true) }
+                                .buttonStyle(.borderedProminent)
+                            Button("Decline") { bridge.answerVisitorPromotion(peerId: req.id, approve: false) }
+                                .buttonStyle(.bordered)
+                        }
+                    }
+                }
+            }
             if bridge.snapshot.isModerator && !bridge.snapshot.lobby.isEmpty {
                 Section("Lobby Queue (\(bridge.snapshot.lobby.count))") {
                     ForEach(bridge.snapshot.lobby, id: \.peerId) { entry in

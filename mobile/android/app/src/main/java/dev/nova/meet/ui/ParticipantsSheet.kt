@@ -29,6 +29,21 @@ fun ParticipantsSheet(controller: NovaClientController, onDismiss: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (snapshot.isModerator && snapshot.visitorPromotionRequests.isNotEmpty()) {
+                Text("Visitor Requests (${snapshot.visitorPromotionRequests.size})")
+                snapshot.visitorPromotionRequests.forEach { req ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(req.displayName)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Button(onClick = { controller.answerVisitorPromotion(req.id, true) }) { Text("Approve") }
+                            OutlinedButton(onClick = { controller.answerVisitorPromotion(req.id, false) }) { Text("Decline") }
+                        }
+                    }
+                }
+            }
             if (snapshot.isModerator && snapshot.lobby.isNotEmpty()) {
                 Text("Waiting in Lobby")
                 snapshot.lobby.forEach { entry ->

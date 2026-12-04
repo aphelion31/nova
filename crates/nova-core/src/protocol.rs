@@ -48,6 +48,13 @@ pub struct LobbyEntry {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct VisitorPromotionRequest {
+    pub id: String,
+    pub display_name: String,
+    pub requested_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ChatMessage {
     pub id: String,
     pub sender_id: String,
@@ -287,6 +294,11 @@ pub enum ClientMessage {
         #[serde(default)]
         include_video: bool,
     },
+    VisitorPromotionDecision {
+        peer_id: String,
+        approve: bool,
+    },
+    DemoteSelfToVisitor,
     EndConference,
     Ping {
         ts: i64,
@@ -320,6 +332,8 @@ pub enum ServerMessage {
         files: Vec<SharedFileMeta>,
         #[serde(default)]
         is_visitor: bool,
+        #[serde(default)]
+        visitor_promotion_requests: Vec<VisitorPromotionRequest>,
     },
     LobbyWaiting {
         room: String,
@@ -386,6 +400,12 @@ pub enum ServerMessage {
     },
     ConferenceEnded {
         by_name: String,
+    },
+    VisitorPromotionRequested {
+        request: VisitorPromotionRequest,
+    },
+    VisitorPromotionRequestCleared {
+        peer_id: String,
     },
     Moderated {
         action: ModerationAction,
@@ -482,5 +502,47 @@ mod tests {
             let back: ModerationAction = serde_json::from_str(&raw).expect("deserialize moderation action");
             assert_eq!(back, action);
         }
+
+        let promo_dec = ClientMessage::VisitorPromotionDecision {
+            peer_id: "vis-1".into(),
+            approve: true,
+        };
+        let praw = serde_json::to_string(&promo_dec).expect("serialize visitor_promotion_decision");
+        assert!(praw.contains(r#""type":"visitor_promotion_decision""#));
+        assert!(matches!(
+            serde_json::from_str::<ClientMessage>(&praw).expect("deserialize visitor_promotion_decision"),
+            ClientMessage::VisitorPromotionDecision { approve: true, .. }
+        ));
+
+        let demote_self = serde_json::to_string(&ClientMessage::DemoteSelfToVisitor).expect("serialize demote_self");
+        assert!(demote_self.contains(r#""type":"demote_self_to_visitor""#));
+        assert!(matches!(
+            serde_json::from_str::<ClientMessage>(&demote_self).expect("deserialize demote_self"),
+            ClientMessage::DemoteSelfToVisitor
+        ));
+
+        let req_msg = ServerMessage::VisitorPromotionRequested {
+            request: VisitorPromotionRequest {
+                id: "vis-1".into(),
+                display_name: "Clara".into(),
+                requested_at: 42,
+            },
+        };
+        let req_raw = serde_json::to_string(&req_msg).expect("serialize visitor_promotion_requested");
+        assert!(req_raw.contains(r#""type":"visitor_promotion_requested""#));
+        assert!(matches!(
+            serde_json::from_str::<ServerMessage>(&req_raw).expect("deserialize visitor_promotion_requested"),
+            ServerMessage::VisitorPromotionRequested { .. }
+        ));
+
+        let clr_msg = ServerMessage::VisitorPromotionRequestCleared {
+            peer_id: "vis-1".into(),
+        };
+        let clr_raw = serde_json::to_string(&clr_msg).expect("serialize visitor_promotion_request_cleared");
+        assert!(clr_raw.contains(r#""type":"visitor_promotion_request_cleared""#));
+        assert!(matches!(
+            serde_json::from_str::<ServerMessage>(&clr_raw).expect("deserialize visitor_promotion_request_cleared"),
+            ServerMessage::VisitorPromotionRequestCleared { .. }
+        ));
     }
 }

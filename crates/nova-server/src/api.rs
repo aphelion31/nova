@@ -46,6 +46,8 @@ pub struct MintTokenReq {
     #[serde(default)]
     pub moderator: bool,
     #[serde(default)]
+    pub visitor: bool,
+    #[serde(default)]
     pub ttl_secs: Option<i64>,
 }
 
@@ -116,6 +118,10 @@ async fn get_config(State(st): State<ApiState>) -> impl IntoResponse {
             "virtualBackground": true,
             "feedback": true,
             "externalApi": true,
+            "visitors": true,
+            "visitorPromotionApi": true,
+            "audioTest": true,
+            "participantVolume": true,
             "nativeMobile": ["ios-swiftui-uniffi", "android-compose-uniffi"]
         }
     }))
@@ -290,6 +296,7 @@ async fn mint_room_token(
     }
     let session_user = auth::current_session_user(&st.db, &st.auth, &headers).await;
     let is_mod = req.moderator && session_user.is_some();
+    let is_visitor = req.visitor && !is_mod;
     let ttl = req.ttl_secs.unwrap_or(3600).clamp(60, 86400);
     match auth::mint_room_jwt(
         &st.auth,
@@ -297,12 +304,14 @@ async fn mint_room_token(
         req.display_name.trim(),
         req.email.as_deref(),
         is_mod,
+        is_visitor,
         ttl,
     ) {
         Ok(token) => Json(serde_json::json!({
             "token": token,
             "room": name,
             "moderator": is_mod,
+            "visitor": is_visitor,
             "expires_in": ttl
         }))
         .into_response(),

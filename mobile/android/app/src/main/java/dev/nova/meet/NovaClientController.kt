@@ -2,6 +2,9 @@ package dev.nova.meet
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +24,12 @@ import uniffi.nova_core.parseNovaMeetingUrl
 data class RecentMeeting(val room: String, val url: String)
 data class MobileReaction(val id: Long, val emoji: String, val senderName: String)
 
+enum class AudioRoute(val label: String) {
+    SPEAKER("Speaker"),
+    EARPIECE("Earpiece"),
+    BLUETOOTH("Bluetooth")
+}
+
 interface AndroidWebRtcAdapter {
     fun createInitialOffer(onOfferSdp: (String) -> Unit)
     fun applyAnswer(sdp: String)
@@ -35,6 +44,8 @@ class NovaClientController(
     private val rtcAdapter: AndroidWebRtcAdapter? = null
 ) {
     private val prefs = context.getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private var bleHeadsetRequested = false
     private var core = NovaClientCore("standup")
     private val client = OkHttpClient()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -76,6 +87,9 @@ class NovaClientController(
 
     private val _handRaised = MutableStateFlow(false)
     val handRaised: StateFlow<Boolean> = _handRaised.asStateFlow()
+
+    private val _audioRoute = MutableStateFlow(AudioRoute.SPEAKER)
+    val audioRoute: StateFlow<AudioRoute> = _audioRoute.asStateFlow()
 
     private val _recentMeetings = MutableStateFlow(loadRecent())
     val recentMeetings: StateFlow<List<RecentMeeting>> = _recentMeetings.asStateFlow()
@@ -325,6 +339,77 @@ class NovaClientController(
     fun deriveE2eeKey(passphrase: String): String? =
         runCatching { core.deriveE2eeKeyB64(passphrase, 1u) }.getOrNull()
 
+    fun answerVisitorPromotion(peerId: String, approve: Boolean) {
+        ws?.send(core.buildVisitorPromotionDecisionPayload(peerId, approve))
+    }
+
+    fun demoteSelfToVisitor() {
+        _audioMuted.value = true
+        _videoMuted.value = true
+        rtcAdapter?.setAudioMuted(true)
+        rtcAdapter?.setVideoMuted(true)
+        ws?.send(core.buildDemoteSelfToVisitorPayload())
+    }
+
+    fun cycleAudioRoute() {
+        val values = AudioRoute.entries
+        val next = values[(_audioRoute.value.ordinal + 1) % values.size]
+        _audioRoute.value = next
+        applyAudioRoute(next)
+    }
+
+    private fun applyAudioRoute(route: AudioRoute) {
+        when (route) {
+            AudioRoute.BLUETOOTH -> {
+                audioManager.isSpeakerphoneOn = false
+                if (!requestBleHeadset()) {
+                    @Suppress("DEPRECATION")
+                    audioManager.startBluetoothSco()
+                    @Suppress("DEPRECATION")
+                    audioManager.isBluetoothScoOn = true
+                }
+            }
+            AudioRoute.SPEAKER -> {
+                releaseBleHeadset()
+                @Suppress("DEPRECATION")
+                audioManager.stopBluetoothSco()
+                @Suppress("DEPRECATION")
+                audioManager.isBluetoothScoOn = false
+                audioManager.isSpeakerphoneOn = true
+            }
+            AudioRoute.EARPIECE -> {
+                releaseBleHeadset()
+                @Suppress("DEPRECATION")
+                audioManager.stopBluetoothSco()
+                @Suppress("DEPRECATION")
+                audioManager.isBluetoothScoOn = false
+                audioManager.isSpeakerphoneOn = false
+            }
+        }
+    }
+
+    @Synchronized
+    private fun requestBleHeadset(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        for (info in audioManager.availableCommunicationDevices) {
+            if (info.type == TYPE_BLE_HEADSET && audioManager.setCommunicationDevice(info)) {
+                bleHeadsetRequested = true
+                return true
+            }
+        }
+        return false
+    }
+
+    @Synchronized
+    private fun releaseBleHeadset() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !bleHeadsetRequested) return
+        bleHeadsetRequested = false
+        val current = audioManager.communicationDevice
+        if (current != null && current.type == TYPE_BLE_HEADSET) {
+            audioManager.clearCommunicationDevice()
+        }
+    }
+
     fun hideDialog() {
         _snapshot.value = core.hideDialog()
     }
@@ -337,11 +422,22 @@ class NovaClientController(
         ws?.close(1000, "User left")
         ws = null
         rtcAdapter?.stop()
+        releaseBleHeadset()
         initialOfferSent = false
         _connected.value = false
         _carMode.value = false
+        _audioOnly.value = false
+        _handRaised.value = false
+        _reactions.value = emptyList()
+        _error.value = null
         _selectedRoomUrl.value = null
+        _snapshot.value = core.reset()
         context.stopService(Intent(context, CallForegroundService::class.java))
+    }
+
+    companion object {
+        // AudioDeviceInfo.TYPE_BLE_HEADSET (API 31)
+        private const val TYPE_BLE_HEADSET = 26
     }
 
     private fun recordRecent(room: String, url: String) {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ArrowRight, Globe, Lock, LogIn, LogOut, Settings, Shuffle, Trash2, Users, Video, X } from "lucide-react";
 import { api, type RoomSummary, type SessionUser } from "~/lib/api";
+import { loadAudioPrefs, saveAudioPrefs } from "~/lib/audio-prefs";
 import { useLang } from "~/lib/i18n";
 
 const ADJECTIVES = ["amber", "brisk", "cobalt", "drifting", "emerald", "lunar", "nordic", "quiet", "solar", "vivid"];
@@ -41,9 +42,14 @@ export default function HomePage() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [defaultName, setDefaultName] = useState("");
+  const [noiseSuppression, setNoiseSuppression] = useState(true);
+  const [echoCancellation, setEchoCancellation] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const prefs = loadAudioPrefs();
+    setNoiseSuppression(prefs.noiseSuppression);
+    setEchoCancellation(prefs.echoCancellation);
     const recent = loadRecentRooms();
     setRecentRooms(recent);
     if (recent.length > 0) {
@@ -352,6 +358,34 @@ export default function HomePage() {
                   </button>
                 ))}
               </div>
+            </div>
+            <div className="space-y-2">
+              <label className="flex items-center justify-between rounded-[6px] border border-[#3D3D3D] bg-[#292929] px-3 py-2 text-xs text-[#C2C2C2]">
+                <span>Noise suppression</span>
+                <input
+                  type="checkbox"
+                  checked={noiseSuppression}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setNoiseSuppression(next);
+                    saveAudioPrefs({ noiseSuppression: next, echoCancellation });
+                  }}
+                  className="h-4 w-4 accent-[#246FE5]"
+                />
+              </label>
+              <label className="flex items-center justify-between rounded-[6px] border border-[#3D3D3D] bg-[#292929] px-3 py-2 text-xs text-[#C2C2C2]">
+                <span>Echo cancellation</span>
+                <input
+                  type="checkbox"
+                  checked={echoCancellation}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setEchoCancellation(next);
+                    saveAudioPrefs({ noiseSuppression, echoCancellation: next });
+                  }}
+                  className="h-4 w-4 accent-[#246FE5]"
+                />
+              </label>
             </div>
             <div className="flex justify-end pt-2">
               <button

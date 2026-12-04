@@ -650,6 +650,8 @@ public protocol NovaClientCoreProtocol: AnyObject, Sendable {
     
     func buildChatPayload(body: String, recipientId: String?) throws  -> String
     
+    func buildDemoteSelfToVisitorPayload() throws  -> String
+    
     func buildEndConferencePayload() throws  -> String
     
     func buildJoinPayload(displayName: String, password: String?, token: String?, audioMuted: Bool, videoMuted: Bool, visitor: Bool) throws  -> String
@@ -680,11 +682,15 @@ public protocol NovaClientCoreProtocol: AnyObject, Sendable {
     
     func buildSubtitlePayload(text: String, isFinal: Bool) throws  -> String
     
+    func buildVisitorPromotionDecisionPayload(peerId: String, approve: Bool) throws  -> String
+    
     func deriveE2eeKeyB64(passphrase: String, generation: UInt32) throws  -> String
     
     func hideDialog()  -> NovaRoomSnapshot
     
     func parseMeetingUrl(rawUrl: String) throws  -> NovaParsedMeetingUrl
+    
+    func reset()  -> NovaRoomSnapshot
     
     func setPipMode(enabled: Bool)  -> NovaRoomSnapshot
     
@@ -793,6 +799,15 @@ open func buildChatPayload(body: String, recipientId: String?)throws  -> String 
             self.uniffiCloneHandle(),
         FfiConverterString.lower(body),
         FfiConverterOptionString.lower(recipientId),uniffiCallStatus
+    )
+})
+}
+    
+open func buildDemoteSelfToVisitorPayload()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeNovaCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_nova_core_fn_method_novaclientcore_build_demote_self_to_visitor_payload(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -966,6 +981,17 @@ open func buildSubtitlePayload(text: String, isFinal: Bool)throws  -> String  {
 })
 }
     
+open func buildVisitorPromotionDecisionPayload(peerId: String, approve: Bool)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeNovaCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_nova_core_fn_method_novaclientcore_build_visitor_promotion_decision_payload(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peerId),
+        FfiConverterBool.lower(approve),uniffiCallStatus
+    )
+})
+}
+    
 open func deriveE2eeKeyB64(passphrase: String, generation: UInt32)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeNovaCoreError_lift) {
         uniffiCallStatus in
@@ -992,6 +1018,15 @@ open func parseMeetingUrl(rawUrl: String)throws  -> NovaParsedMeetingUrl  {
     uniffi_nova_core_fn_method_novaclientcore_parse_meeting_url(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(rawUrl),uniffiCallStatus
+    )
+})
+}
+    
+open func reset() -> NovaRoomSnapshot  {
+    return try!  FfiConverterTypeNovaRoomSnapshot_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_nova_core_fn_method_novaclientcore_reset(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -1602,6 +1637,7 @@ public struct NovaRoomSnapshot: Equatable, Hashable {
     public var activeSpeakerId: String?
     public var participants: [NovaParticipant]
     public var lobby: [NovaLobbyEntry]
+    public var visitorPromotionRequests: [NovaVisitorPromotionRequest]
     public var messages: [NovaChatMessage]
     public var polls: [NovaPoll]
     public var breakouts: [NovaBreakoutRoom]
@@ -1612,7 +1648,7 @@ public struct NovaRoomSnapshot: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(selfId: String?, room: String, isModerator: Bool, isVisitor: Bool, activeDialog: NovaDialog?, inPipMode: Bool, showVisitorJoinDialog: Bool, inLobby: Bool, lobbyMessage: String?, rejectedReason: String?, lastError: String?, activeSpeakerId: String?, participants: [NovaParticipant], lobby: [NovaLobbyEntry], messages: [NovaChatMessage], polls: [NovaPoll], breakouts: [NovaBreakoutRoom], security: NovaRoomSecurity, sdpAnswer: String?, pendingRenegotiateSdp: String?, trackOwners: [NovaTrackOwner]) {
+    public init(selfId: String?, room: String, isModerator: Bool, isVisitor: Bool, activeDialog: NovaDialog?, inPipMode: Bool, showVisitorJoinDialog: Bool, inLobby: Bool, lobbyMessage: String?, rejectedReason: String?, lastError: String?, activeSpeakerId: String?, participants: [NovaParticipant], lobby: [NovaLobbyEntry], visitorPromotionRequests: [NovaVisitorPromotionRequest], messages: [NovaChatMessage], polls: [NovaPoll], breakouts: [NovaBreakoutRoom], security: NovaRoomSecurity, sdpAnswer: String?, pendingRenegotiateSdp: String?, trackOwners: [NovaTrackOwner]) {
         self.selfId = selfId
         self.room = room
         self.isModerator = isModerator
@@ -1627,6 +1663,7 @@ public struct NovaRoomSnapshot: Equatable, Hashable {
         self.activeSpeakerId = activeSpeakerId
         self.participants = participants
         self.lobby = lobby
+        self.visitorPromotionRequests = visitorPromotionRequests
         self.messages = messages
         self.polls = polls
         self.breakouts = breakouts
@@ -1666,6 +1703,7 @@ public struct FfiConverterTypeNovaRoomSnapshot: FfiConverterRustBuffer {
                 activeSpeakerId: FfiConverterOptionString.read(from: &buf), 
                 participants: FfiConverterSequenceTypeNovaParticipant.read(from: &buf), 
                 lobby: FfiConverterSequenceTypeNovaLobbyEntry.read(from: &buf), 
+                visitorPromotionRequests: FfiConverterSequenceTypeNovaVisitorPromotionRequest.read(from: &buf), 
                 messages: FfiConverterSequenceTypeNovaChatMessage.read(from: &buf), 
                 polls: FfiConverterSequenceTypeNovaPoll.read(from: &buf), 
                 breakouts: FfiConverterSequenceTypeNovaBreakoutRoom.read(from: &buf), 
@@ -1691,6 +1729,7 @@ public struct FfiConverterTypeNovaRoomSnapshot: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.activeSpeakerId, into: &buf)
         FfiConverterSequenceTypeNovaParticipant.write(value.participants, into: &buf)
         FfiConverterSequenceTypeNovaLobbyEntry.write(value.lobby, into: &buf)
+        FfiConverterSequenceTypeNovaVisitorPromotionRequest.write(value.visitorPromotionRequests, into: &buf)
         FfiConverterSequenceTypeNovaChatMessage.write(value.messages, into: &buf)
         FfiConverterSequenceTypeNovaPoll.write(value.polls, into: &buf)
         FfiConverterSequenceTypeNovaBreakoutRoom.write(value.breakouts, into: &buf)
@@ -1768,6 +1807,64 @@ public func FfiConverterTypeNovaTrackOwner_lift(_ buf: RustBuffer) throws -> Nov
 #endif
 @Sendable public func FfiConverterTypeNovaTrackOwner_lower(_ value: NovaTrackOwner) -> RustBuffer {
     return FfiConverterTypeNovaTrackOwner.lower(value)
+}
+
+
+public struct NovaVisitorPromotionRequest: Equatable, Hashable {
+    public var id: String
+    public var displayName: String
+    public var requestedAt: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, displayName: String, requestedAt: Int64) {
+        self.id = id
+        self.displayName = displayName
+        self.requestedAt = requestedAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NovaVisitorPromotionRequest: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNovaVisitorPromotionRequest: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NovaVisitorPromotionRequest {
+        return
+            try NovaVisitorPromotionRequest(
+                id: FfiConverterString.read(from: &buf), 
+                displayName: FfiConverterString.read(from: &buf), 
+                requestedAt: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NovaVisitorPromotionRequest, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.displayName, into: &buf)
+        FfiConverterInt64.write(value.requestedAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNovaVisitorPromotionRequest_lift(_ buf: RustBuffer) throws -> NovaVisitorPromotionRequest {
+    return try FfiConverterTypeNovaVisitorPromotionRequest.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNovaVisitorPromotionRequest_lower(_ value: NovaVisitorPromotionRequest) -> RustBuffer {
+    return FfiConverterTypeNovaVisitorPromotionRequest.lower(value)
 }
 
 
@@ -2195,6 +2292,31 @@ fileprivate struct FfiConverterSequenceTypeNovaTrackOwner: FfiConverterRustBuffe
         return seq
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeNovaVisitorPromotionRequest: FfiConverterRustBuffer {
+    typealias SwiftType = [NovaVisitorPromotionRequest]
+
+    public static func write(_ value: [NovaVisitorPromotionRequest], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeNovaVisitorPromotionRequest.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [NovaVisitorPromotionRequest] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [NovaVisitorPromotionRequest]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeNovaVisitorPromotionRequest.read(from: &buf))
+        }
+        return seq
+    }
+}
 /**
  * Parses a meeting URL (e.g., `https://meet.example.com/room/standup?jwt=...` or `http://127.0.0.1:3000/standup`).
  */
@@ -2203,6 +2325,17 @@ public func parseNovaMeetingUrl(rawUrl: String)throws  -> NovaParsedMeetingUrl  
         uniffiCallStatus in
     uniffi_nova_core_fn_func_parse_nova_meeting_url(
         FfiConverterString.lower(rawUrl),uniffiCallStatus
+    )
+})
+}
+/**
+ * Strips leading `http://`/`https://` and safely percent-decodes UTF-8 sequences without failing on malformed escapes.
+ */
+public func safeDecodeUri(raw: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_nova_core_fn_func_safe_decode_uri(
+        FfiConverterString.lower(raw),uniffiCallStatus
     )
 })
 }
@@ -2236,6 +2369,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nova_core_checksum_func_parse_nova_meeting_url() != 57966) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_nova_core_checksum_func_safe_decode_uri() != 38109) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_nova_core_checksum_func_validate_room_slug() != 32323) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2249,6 +2385,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nova_core_checksum_method_novaclientcore_build_chat_payload() != 8440) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nova_core_checksum_method_novaclientcore_build_demote_self_to_visitor_payload() != 47478) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nova_core_checksum_method_novaclientcore_build_end_conference_payload() != 20576) {
@@ -2296,6 +2435,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nova_core_checksum_method_novaclientcore_build_subtitle_payload() != 16368) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_nova_core_checksum_method_novaclientcore_build_visitor_promotion_decision_payload() != 23968) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_nova_core_checksum_method_novaclientcore_derive_e2ee_key_b64() != 20054) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2303,6 +2445,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nova_core_checksum_method_novaclientcore_parse_meeting_url() != 5955) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nova_core_checksum_method_novaclientcore_reset() != 15165) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nova_core_checksum_method_novaclientcore_set_pip_mode() != 3801) {

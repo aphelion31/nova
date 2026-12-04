@@ -28,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.nova.meet.NovaClientController
 import kotlinx.coroutines.delay
@@ -39,6 +41,7 @@ fun RoomScreen(controller: NovaClientController) {
     val videoMuted by controller.videoMuted.collectAsState()
     val carMode by controller.carMode.collectAsState()
     val tileView by controller.tileView.collectAsState()
+    val audioRoute by controller.audioRoute.collectAsState()
     val reactions by controller.reactions.collectAsState()
     var activeSheet by remember { mutableStateOf<String?>(null) }
     var elapsedSec by remember { mutableIntStateOf(0) }
@@ -71,8 +74,21 @@ fun RoomScreen(controller: NovaClientController) {
                         )
                         Text("$timerText • ${snapshot.participants.size} peers", style = MaterialTheme.typography.bodySmall)
                     }
-                    OutlinedButton(onClick = { controller.toggleCarMode() }) {
-                        Text(if (carMode) "Video UI" else "Car Mode")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = { controller.cycleAudioRoute() },
+                            modifier = Modifier.semantics { contentDescription = "Audio route ${audioRoute.label}" }
+                        ) {
+                            Text(audioRoute.label)
+                        }
+                        OutlinedButton(
+                            onClick = { controller.toggleCarMode() },
+                            modifier = Modifier.semantics {
+                                contentDescription = if (carMode) "Switch to video view" else "Switch to car mode"
+                            }
+                        ) {
+                            Text(if (carMode) "Video UI" else "Car Mode")
+                        }
                     }
                 }
             }

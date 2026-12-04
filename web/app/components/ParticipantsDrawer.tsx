@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Check, Crown, MessageSquare, Mic, MicOff, Search, UserMinus, UserPlus, VideoOff, X } from "lucide-react";
-import type { BreakoutRoom, LobbyEntry, Participant } from "~/lib/rtc";
+import { Check, Crown, Eye, MessageSquare, Mic, MicOff, Search, UserMinus, UserPlus, VideoOff, X } from "lucide-react";
+import type { BreakoutRoom, LobbyEntry, Participant, VisitorPromotionRequest } from "~/lib/rtc";
 
 interface ParticipantsDrawerProps {
   selfId: string | null;
@@ -8,10 +8,12 @@ interface ParticipantsDrawerProps {
   followMeEnabled: boolean;
   participants: Participant[];
   lobby: LobbyEntry[];
+  visitorPromotionRequests: VisitorPromotionRequest[];
   breakouts: BreakoutRoom[];
   onClose: () => void;
   onOpenInvite: () => void;
   onLobbyDecision: (peerId: string, admit: boolean) => void;
+  onVisitorPromotionDecision: (peerId: string, approve: boolean) => void;
   onModerate: (
     targetId: string,
     action: "mute_audio" | "mute_video" | "kick" | "grant_moderator" | "promote_visitor" | "demote_visitor",
@@ -75,6 +77,35 @@ export function ParticipantsDrawer(props: ParticipantsDrawerProps) {
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-3.5 jitsi-scroll">
+        {props.isModerator && props.visitorPromotionRequests.length > 0 ? (
+          <div className="space-y-2 rounded-[6px] border border-[#4687ED]/40 bg-[#246FE5]/15 p-3">
+            <p className="text-xs font-semibold text-[#70A5FF]">
+              Visitor requests ({props.visitorPromotionRequests.length})
+            </p>
+            {props.visitorPromotionRequests.map((req) => (
+              <div key={req.id} className="flex items-center justify-between gap-2 text-xs">
+                <span className="truncate font-medium">{req.display_name}</span>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => props.onVisitorPromotionDecision(req.id, true)}
+                    className="rounded-[4px] bg-[#189B55] px-2 py-1 text-[11px] font-semibold text-white"
+                  >
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => props.onVisitorPromotionDecision(req.id, false)}
+                    className="rounded-[4px] bg-[#CB2233] px-2 py-1 text-[11px] font-semibold text-white"
+                  >
+                    Decline
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
         {props.isModerator && props.lobby.length > 0 ? (
           <div className="space-y-2 rounded-[6px] border border-[#F8AE1A]/40 bg-[#F8AE1A]/10 p-3">
             <p className="text-xs font-semibold text-[#F8AE1A]">Waiting in lobby ({props.lobby.length})</p>
@@ -172,6 +203,16 @@ export function ParticipantsDrawer(props: ParticipantsDrawerProps) {
                         className="rounded bg-[#246FE5]/30 px-1.5 py-0.5 text-[10px] font-semibold text-white hover:bg-[#246FE5]"
                       >
                         Promote
+                      </button>
+                    ) : !p.is_moderator ? (
+                      <button
+                        type="button"
+                        title="Demote to viewer"
+                        aria-label={`Demote ${p.display_name} to viewer`}
+                        onClick={() => props.onModerate(p.id, "demote_visitor")}
+                        className="rounded p-1 text-[#C2C2C2] hover:bg-[#3D3D3D]"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
                       </button>
                     ) : null}
                     {!p.is_moderator ? (
