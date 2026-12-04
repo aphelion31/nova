@@ -9,6 +9,19 @@ pub enum ActiveDialog {
     VisitorJoinMeeting,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CameraFacing {
+    Front,
+    Back,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NativeVideoEffectChange {
+    NoChange,
+    Apply { name: String },
+    Clear,
+}
+
 #[derive(Debug, Clone)]
 pub struct RoomSnapshot {
     pub self_id: Option<String>,
@@ -17,6 +30,12 @@ pub struct RoomSnapshot {
     pub is_visitor: bool,
     pub active_dialog: Option<ActiveDialog>,
     pub in_pip_mode: bool,
+    pub native_video_effect: Option<String>,
+    pub virtual_background_disabled: bool,
+    pub camera_facing: CameraFacing,
+    pub local_camera_track_id: Option<String>,
+    pub active_native_video_effect: Option<String>,
+    last_native_video_effect_selection: Option<(String, Option<String>)>,
     pub in_lobby: bool,
     pub lobby_message: Option<String>,
     pub rejected_reason: Option<String>,
@@ -50,6 +69,12 @@ impl RoomSnapshot {
             is_visitor: false,
             active_dialog: None,
             in_pip_mode: false,
+            native_video_effect: None,
+            virtual_background_disabled: false,
+            camera_facing: CameraFacing::Front,
+            local_camera_track_id: None,
+            active_native_video_effect: None,
+            last_native_video_effect_selection: None,
             in_lobby: false,
             lobby_message: None,
             rejected_reason: None,
@@ -96,6 +121,59 @@ impl RoomSnapshot {
 
     pub fn reset(&mut self) {
         *self = Self::new(self.room.clone());
+    }
+
+    pub fn set_native_video_effect(&mut self, effect: Option<String>) -> NativeVideoEffectChange {
+        self.native_video_effect = effect.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        self.recompute_native_video_effect()
+    }
+
+    pub fn set_virtual_background_disabled(&mut self, disabled: bool) -> NativeVideoEffectChange {
+        self.virtual_background_disabled = disabled;
+        self.recompute_native_video_effect()
+    }
+
+    pub fn set_camera_facing(&mut self, facing: CameraFacing) -> NativeVideoEffectChange {
+        self.camera_facing = facing;
+        self.recompute_native_video_effect()
+    }
+
+    pub fn set_local_camera_track(&mut self, track_id: Option<String>) -> NativeVideoEffectChange {
+        self.local_camera_track_id = track_id.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        self.recompute_native_video_effect()
+    }
+
+    fn recompute_native_video_effect(&mut self) -> NativeVideoEffectChange {
+        let Some(track_id) = self.local_camera_track_id.clone() else {
+            self.active_native_video_effect = None;
+            self.last_native_video_effect_selection = None;
+            return NativeVideoEffectChange::NoChange;
+        };
+
+        let effective = if self.virtual_background_disabled || self.camera_facing != CameraFacing::Front {
+            None
+        } else {
+            self.native_video_effect.clone().filter(|s| !s.is_empty())
+        };
+
+        let new_selection = Some((track_id.clone(), effective.clone()));
+        if new_selection == self.last_native_video_effect_selection {
+            return NativeVideoEffectChange::NoChange;
+        }
+
+        let prev = std::mem::replace(&mut self.last_native_video_effect_selection, new_selection);
+        self.active_native_video_effect = effective.clone();
+        match effective {
+            Some(name) => NativeVideoEffectChange::Apply { name },
+            None => {
+                // A fresh track starts without effects; only clear a track that previously had one.
+                if prev.as_ref().is_some_and(|(prev_id, _)| prev_id == &track_id) {
+                    NativeVideoEffectChange::Clear
+                } else {
+                    NativeVideoEffectChange::NoChange
+                }
+            }
+        }
     }
 
     pub fn apply_server_event(&mut self, ev: &ServerMessage) {
@@ -636,5 +714,78 @@ mod tests {
         assert!(snap.participants.is_empty());
         assert!(snap.visitor_promotion_requests.is_empty());
         assert_eq!(snap.security.subject, "townhall");
+    }
+
+    #[test]
+    fn native_video_effect_tracks_front_camera_and_disabled_flag() {
+        let mut snap = RoomSnapshot::new("effects");
+
+        // Configuring an effect before the camera track exists defers application until track attachment.
+        assert_eq!(
+            snap.set_native_video_effect(Some("blur".into())),
+            NativeVideoEffectChange::NoChange
+        );
+        assert_eq!(
+            snap.set_local_camera_track(Some("t1".into())),
+            NativeVideoEffectChange::Apply { name: "blur".into() }
+        );
+        assert_eq!(snap.active_native_video_effect.as_deref(), Some("blur"));
+
+        // Switching to the back camera clears the effect; changing config while on back is a no-op until front returns.
+        assert_eq!(
+            snap.set_camera_facing(CameraFacing::Back),
+            NativeVideoEffectChange::Clear
+        );
+        assert_eq!(snap.active_native_video_effect, None);
+        assert_eq!(
+            snap.set_native_video_effect(Some("studio".into())),
+            NativeVideoEffectChange::NoChange
+        );
+        assert_eq!(
+            snap.set_camera_facing(CameraFacing::Front),
+            NativeVideoEffectChange::Apply { name: "studio".into() }
+        );
+
+        // `virtualBackground.disabled` turns it off and clears on the active track.
+        assert_eq!(
+            snap.set_virtual_background_disabled(true),
+            NativeVideoEffectChange::Clear
+        );
+        assert_eq!(snap.active_native_video_effect, None);
+        assert_eq!(
+            snap.set_virtual_background_disabled(false),
+            NativeVideoEffectChange::Apply { name: "studio".into() }
+        );
+
+        // Clearing the effect string removes the active effect from the current track.
+        assert_eq!(
+            snap.set_native_video_effect(Some("  ".into())),
+            NativeVideoEffectChange::Clear
+        );
+        assert_eq!(snap.native_video_effect, None);
+
+        // A brand-new track with no effect starts clean and does not emit Clear.
+        assert_eq!(
+            snap.set_local_camera_track(Some("t2".into())),
+            NativeVideoEffectChange::NoChange
+        );
+
+        // Detaching track then attaching "t3" with an effect configured applies cleanly.
+        assert_eq!(snap.set_local_camera_track(None), NativeVideoEffectChange::NoChange);
+        assert_eq!(
+            snap.set_native_video_effect(Some("chroma".into())),
+            NativeVideoEffectChange::NoChange
+        );
+        assert_eq!(
+            snap.set_local_camera_track(Some("t3".into())),
+            NativeVideoEffectChange::Apply { name: "chroma".into() }
+        );
+
+        snap.reset();
+        assert_eq!(snap.native_video_effect, None);
+        assert_eq!(snap.active_native_video_effect, None);
+        assert_eq!(snap.local_camera_track_id, None);
+        assert!(!snap.virtual_background_disabled);
+        assert_eq!(snap.camera_facing, CameraFacing::Front);
     }
 }

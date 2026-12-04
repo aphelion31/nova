@@ -46,6 +46,8 @@ async fn serve_config_js(State(st): State<CompatState>, headers: HeaderMap) -> i
         "p2p": { "enabled": false },
         "prejoinConfig": { "showAudioTest": true },
         "visitors": { "showJoinMeetingDialog": true },
+        "nativeVideoEffect": "",
+        "virtualBackground": { "disabled": false },
         "iceServers": [{ "urls": ice_urls }],
         "testing": { "sfu": "str0m" },
     });
