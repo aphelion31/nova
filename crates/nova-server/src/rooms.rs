@@ -6,7 +6,7 @@ use dashmap::DashMap;
 use nova_core::protocol::{
     BreakoutRoom, ChatMessage, ClientMessage, FollowMeState, LobbyEntry, MediaTrackKind, ModerationAction, Participant,
     Poll, PollOption, RoomSecurityState, ServerMessage, SharedFileMeta, SharedVideoState, SubtitleEntry, TrackMeta,
-    WhiteboardStroke,
+    VisitorPromotionRequest, WhiteboardStroke,
 };
 use sqlx::SqlitePool;
 use std::collections::HashMap;
@@ -28,6 +28,7 @@ pub struct RoomState {
     pub password_hash: Option<String>,
     pub peers: HashMap<String, PeerConn>,
     pub lobby: HashMap<String, (LobbyEntry, PeerConn)>,
+    pub visitor_promotion_requests: Vec<VisitorPromotionRequest>,
     pub messages: Vec<ChatMessage>,
     pub polls: Vec<Poll>,
     pub breakouts: Vec<BreakoutRoom>,
@@ -97,6 +98,7 @@ impl RoomRegistry {
             password_hash: record.password_hash,
             peers: HashMap::new(),
             lobby: HashMap::new(),
+            visitor_promotion_requests: Vec::new(),
             messages,
             polls,
             breakouts: Vec::new(),
@@ -279,6 +281,11 @@ impl RoomRegistry {
         } else {
             Vec::new()
         };
+        let visitor_promotion_requests: Vec<VisitorPromotionRequest> = if joined_participant.is_moderator {
+            room.visitor_promotion_requests.clone()
+        } else {
+            Vec::new()
+        };
 
         let visible_messages: Vec<ChatMessage> = room
             .messages
@@ -305,6 +312,7 @@ impl RoomRegistry {
             follow_me: room.follow_me.clone(),
             files: room.files.clone(),
             is_visitor: joined_participant.is_visitor,
+            visitor_promotion_requests,
         });
 
         for other in room.peers.values() {
@@ -391,13 +399,13 @@ impl RoomRegistry {
                 }
             }
             ClientMessage::SetDisplayName { display_name } => {
-                let clean = display_name.trim();
+                let clean: String = display_name.trim().chars().take(64).collect();
                 if clean.is_empty() {
                     return;
                 }
                 let mut room = room_arc.write().await;
                 if let Some(peer) = room.peers.get_mut(peer_id) {
-                    peer.participant.display_name = clean.to_string();
+                    peer.participant.display_name = clean;
                     let updated = peer.participant.clone();
                     broadcast_all(&room, ServerMessage::ParticipantUpdated { participant: updated });
                 }
@@ -407,7 +415,7 @@ impl RoomRegistry {
                 recipient_id,
                 reply_to_id,
             } => {
-                let trimmed = body.trim();
+                let trimmed: String = body.trim().chars().take(4096).collect();
                 if trimmed.is_empty() {
                     return;
                 }
@@ -441,7 +449,7 @@ impl RoomRegistry {
                         sender_id: peer_id.to_string(),
                         sender_name,
                         recipient_id: recipient_id.clone(),
-                        body: trimmed.to_string(),
+                        body: trimmed,
                         created_at: Utc::now().timestamp(),
                         reply_to_id: reply_target.as_ref().map(|(id, _, _)| id.clone()),
                         reply_to_sender: reply_target.as_ref().map(|(_, s, _)| s.clone()),
@@ -465,6 +473,10 @@ impl RoomRegistry {
                 }
             }
             ClientMessage::Reaction { emoji } => {
+                let clean_emoji: String = emoji.trim().chars().take(16).collect();
+                if clean_emoji.is_empty() {
+                    return;
+                }
                 let room = room_arc.read().await;
                 if let Some(sender) = room.peers.get(peer_id) {
                     broadcast_all(
@@ -472,24 +484,49 @@ impl RoomRegistry {
                         ServerMessage::Reaction {
                             peer_id: peer_id.to_string(),
                             display_name: sender.participant.display_name.clone(),
-                            emoji,
+                            emoji: clean_emoji,
                         },
                     );
                 }
             }
             ClientMessage::RaiseHand { raised } => {
                 let mut room = room_arc.write().await;
-                if let Some(peer) = room.peers.get_mut(peer_id) {
+                let (updated, is_visitor, display_name) = {
+                    let Some(peer) = room.peers.get_mut(peer_id) else {
+                        return;
+                    };
                     peer.participant.hand_raised = raised;
-                    let updated = peer.participant.clone();
-                    broadcast_all(&room, ServerMessage::ParticipantUpdated { participant: updated });
+                    (
+                        peer.participant.clone(),
+                        peer.participant.is_visitor,
+                        peer.participant.display_name.clone(),
+                    )
+                };
+                broadcast_all(&room, ServerMessage::ParticipantUpdated { participant: updated });
+                if is_visitor {
+                    if raised {
+                        let req = VisitorPromotionRequest {
+                            id: peer_id.to_string(),
+                            display_name,
+                            requested_at: Utc::now().timestamp(),
+                        };
+                        if let Some(existing) = room.visitor_promotion_requests.iter_mut().find(|r| r.id == req.id) {
+                            *existing = req.clone();
+                        } else {
+                            room.visitor_promotion_requests.push(req.clone());
+                        }
+                        notify_moderators(&room, ServerMessage::VisitorPromotionRequested { request: req });
+                    } else {
+                        clear_visitor_promotion_request(&mut room, peer_id);
+                    }
                 }
             }
             ClientMessage::PollCreate { question, options } => {
-                let q = question.trim();
+                let q: String = question.trim().chars().take(300).collect();
                 let clean_opts: Vec<PollOption> = options
                     .into_iter()
-                    .map(|o| o.trim().to_string())
+                    .take(12)
+                    .map(|o| o.trim().chars().take(160).collect::<String>())
                     .filter(|o| !o.is_empty())
                     .map(|text| PollOption {
                         text,
@@ -504,11 +541,18 @@ impl RoomRegistry {
                     let Some(sender) = room.peers.get(peer_id) else {
                         return;
                     };
+                    if sender.participant.is_visitor {
+                        let _ = sender.tx.send(ServerMessage::Error {
+                            code: "forbidden".to_string(),
+                            message: "Viewers cannot create polls".to_string(),
+                        });
+                        return;
+                    }
                     let poll = Poll {
                         id: Uuid::new_v4().to_string(),
                         creator_id: peer_id.to_string(),
                         creator_name: sender.participant.display_name.clone(),
-                        question: q.to_string(),
+                        question: q,
                         options: clean_opts,
                         created_at: Utc::now().timestamp(),
                     };
@@ -543,7 +587,10 @@ impl RoomRegistry {
             }
             ClientMessage::WhiteboardStroke { mut stroke } => {
                 let mut room = room_arc.write().await;
-                if !room.peers.contains_key(peer_id) {
+                let Some(peer) = room.peers.get(peer_id) else {
+                    return;
+                };
+                if peer.participant.is_visitor {
                     return;
                 }
                 stroke.author_id = peer_id.to_string();
@@ -556,14 +603,17 @@ impl RoomRegistry {
             }
             ClientMessage::WhiteboardClear => {
                 let mut room = room_arc.write().await;
-                if !room.peers.contains_key(peer_id) {
+                let Some(peer) = room.peers.get(peer_id) else {
+                    return;
+                };
+                if peer.participant.is_visitor {
                     return;
                 }
                 room.strokes.clear();
                 broadcast_all(&room, ServerMessage::WhiteboardCleared);
             }
             ClientMessage::BreakoutCreate { name } => {
-                let clean = name.trim();
+                let clean: String = name.trim().chars().take(64).collect();
                 if clean.is_empty() {
                     return;
                 }
@@ -578,9 +628,12 @@ impl RoomRegistry {
                     });
                     return;
                 }
+                if room.breakouts.len() >= 32 {
+                    return;
+                }
                 room.breakouts.push(BreakoutRoom {
                     id: Uuid::new_v4().to_string()[..8].to_string(),
-                    name: clean.to_string(),
+                    name: clean,
                 });
                 broadcast_all(
                     &room,
@@ -600,6 +653,9 @@ impl RoomRegistry {
                     let Some(peer) = room.peers.get_mut(peer_id) else {
                         return;
                     };
+                    if peer.participant.is_visitor {
+                        return;
+                    }
                     peer.participant.breakout_id = breakout_id.clone();
                     let updated = peer.participant.clone();
                     broadcast_all(&room, ServerMessage::ParticipantUpdated { participant: updated });
@@ -750,6 +806,7 @@ impl RoomRegistry {
                                 });
                                 let updated = target.participant.clone();
                                 broadcast_all(&room, ServerMessage::ParticipantUpdated { participant: updated });
+                                clear_visitor_promotion_request(&mut room, &target_id);
                             }
                         }
                         ModerationAction::PromoteVisitor => {
@@ -762,25 +819,31 @@ impl RoomRegistry {
                                 });
                                 let updated = target.participant.clone();
                                 broadcast_all(&room, ServerMessage::ParticipantUpdated { participant: updated });
+                                clear_visitor_promotion_request(&mut room, &target_id);
                             }
                         }
                         ModerationAction::DemoteVisitor => {
                             if let Some(target) = room.peers.get_mut(&target_id) {
                                 target.participant.is_visitor = true;
+                                target.participant.is_moderator = false;
                                 target.participant.audio_muted = true;
                                 target.participant.video_muted = true;
                                 target.participant.screen_sharing = false;
                                 target.participant.audio_level = 0.0;
+                                target.participant.hand_raised = false;
                                 let _ = target.tx.send(ServerMessage::Moderated {
                                     action: ModerationAction::DemoteVisitor,
                                     by_name: actor_name,
                                 });
                                 let updated = target.participant.clone();
                                 broadcast_all(&room, ServerMessage::ParticipantUpdated { participant: updated });
+                                clear_visitor_promotion_request(&mut room, &target_id);
+                                promote_next_moderator_if_needed(&mut room);
                             }
                         }
                         ModerationAction::Kick => {
                             if let Some(target) = room.peers.remove(&target_id) {
+                                clear_visitor_promotion_request(&mut room, &target_id);
                                 let _ = target.tx.send(ServerMessage::Moderated {
                                     action: ModerationAction::Kick,
                                     by_name: actor_name,
@@ -825,7 +888,7 @@ impl RoomRegistry {
                         let clean = av.trim();
                         if clean.is_empty() {
                             peer.participant.avatar_url = None;
-                        } else if clean.starts_with("https://") || clean.starts_with("http://") {
+                        } else if nova_core::is_safe_http_url(clean) {
                             peer.participant.avatar_url = Some(clean.chars().take(512).collect());
                         }
                     }
@@ -842,6 +905,9 @@ impl RoomRegistry {
                 let Some(peer) = room.peers.get(peer_id) else {
                     return;
                 };
+                if peer.participant.is_visitor {
+                    return;
+                }
                 let entry = SubtitleEntry {
                     id: Uuid::new_v4().to_string(),
                     peer_id: peer_id.to_string(),
@@ -858,19 +924,28 @@ impl RoomRegistry {
                 time_secs,
             } => {
                 let mut room = room_arc.write().await;
-                let Some((sender_name, sender_tx)) = room
-                    .peers
-                    .get(peer_id)
-                    .map(|p| (p.participant.display_name.clone(), p.tx.clone()))
-                else {
+                let Some((sender_name, sender_tx, is_visitor)) = room.peers.get(peer_id).map(|p| {
+                    (
+                        p.participant.display_name.clone(),
+                        p.tx.clone(),
+                        p.participant.is_visitor,
+                    )
+                }) else {
                     return;
                 };
+                if is_visitor {
+                    let _ = sender_tx.send(ServerMessage::Error {
+                        code: "forbidden".to_string(),
+                        message: "Viewers cannot share videos".to_string(),
+                    });
+                    return;
+                }
                 match url {
                     Some(raw) => {
                         let clean = raw.trim();
                         if clean.is_empty() {
                             room.shared_video = None;
-                        } else if clean.starts_with("https://") || clean.starts_with("http://") {
+                        } else if nova_core::is_safe_http_url(clean) {
                             room.shared_video = Some(SharedVideoState {
                                 url: clean.chars().take(1024).collect(),
                                 owner_id: peer_id.to_string(),
@@ -882,7 +957,7 @@ impl RoomRegistry {
                         } else {
                             let _ = sender_tx.send(ServerMessage::Error {
                                 code: "invalid_url".to_string(),
-                                message: "Shared video URL must use http:// or https://".to_string(),
+                                message: "Shared video URL must be http:// or https:// without credentials".to_string(),
                             });
                             return;
                         }
@@ -1010,13 +1085,66 @@ impl RoomRegistry {
                     broadcast_all(&room, ServerMessage::ConferenceEnded { by_name });
                     let ids: Vec<String> = room.peers.keys().cloned().collect();
                     room.lobby.clear();
+                    room.visitor_promotion_requests.clear();
                     room.peers.clear();
                     ids
                 };
                 for pid in peer_ids {
                     self.sfu.remove_peer(pid).await;
                 }
-                self.rooms.remove(room_name);
+                self.rooms.remove_if(room_name, |_, cur| Arc::ptr_eq(cur, &room_arc));
+            }
+            ClientMessage::VisitorPromotionDecision {
+                peer_id: target_id,
+                approve,
+            } => {
+                let mut room = room_arc.write().await;
+                let Some(actor) = room.peers.get(peer_id) else {
+                    return;
+                };
+                if !actor.participant.is_moderator {
+                    let _ = actor.tx.send(ServerMessage::Error {
+                        code: "forbidden".to_string(),
+                        message: "Only moderators can answer visitor promotion requests".to_string(),
+                    });
+                    return;
+                }
+                let actor_name = actor.participant.display_name.clone();
+                if !room.visitor_promotion_requests.iter().any(|r| r.id == target_id) {
+                    return;
+                }
+                clear_visitor_promotion_request(&mut room, &target_id);
+                if let Some(target) = room.peers.get_mut(&target_id) {
+                    target.participant.hand_raised = false;
+                    if approve {
+                        target.participant.is_visitor = false;
+                        let _ = target.tx.send(ServerMessage::Moderated {
+                            action: ModerationAction::PromoteVisitor,
+                            by_name: actor_name,
+                        });
+                    }
+                    let updated = target.participant.clone();
+                    broadcast_all(&room, ServerMessage::ParticipantUpdated { participant: updated });
+                }
+            }
+            ClientMessage::DemoteSelfToVisitor => {
+                let mut room = room_arc.write().await;
+                let Some(peer) = room.peers.get_mut(peer_id) else {
+                    return;
+                };
+                if peer.participant.is_visitor {
+                    return;
+                }
+                peer.participant.is_visitor = true;
+                peer.participant.is_moderator = false;
+                peer.participant.audio_muted = true;
+                peer.participant.video_muted = true;
+                peer.participant.screen_sharing = false;
+                peer.participant.audio_level = 0.0;
+                peer.participant.hand_raised = false;
+                let updated = peer.participant.clone();
+                broadcast_all(&room, ServerMessage::ParticipantUpdated { participant: updated });
+                promote_next_moderator_if_needed(&mut room);
             }
             ClientMessage::Join { .. } => {}
             ClientMessage::Ping { ts } => {
@@ -1047,6 +1175,7 @@ impl RoomRegistry {
                     }
                 }
             }
+            clear_visitor_promotion_request(&mut room, peer_id);
             if was_active {
                 broadcast_all(
                     &room,
@@ -1054,27 +1183,14 @@ impl RoomRegistry {
                         peer_id: peer_id.to_string(),
                     },
                 );
-                // Promote next non-visitor participant if no moderators remain.
-                if !room.peers.is_empty()
-                    && !room.peers.values().any(|p| p.participant.is_moderator)
-                    && let Some(next_id) = room
-                        .peers
-                        .iter()
-                        .find(|(_, p)| !p.participant.is_visitor)
-                        .map(|(id, _)| id.clone())
-                    && let Some(next_peer) = room.peers.get_mut(&next_id)
-                {
-                    next_peer.participant.is_moderator = true;
-                    let updated = next_peer.participant.clone();
-                    broadcast_all(&room, ServerMessage::ParticipantUpdated { participant: updated });
-                }
+                promote_next_moderator_if_needed(&mut room);
             }
             if room.peers.is_empty() && room.lobby.is_empty() {
                 remove_room = true;
             }
         }
         if remove_room {
-            self.rooms.remove(room_name);
+            self.rooms.remove_if(room_name, |_, cur| Arc::ptr_eq(cur, &room_arc));
         }
     }
 }
@@ -1082,6 +1198,43 @@ impl RoomRegistry {
 fn broadcast_all(room: &RoomState, msg: ServerMessage) {
     for peer in room.peers.values() {
         let _ = peer.tx.send(msg.clone());
+    }
+}
+
+fn notify_moderators(room: &RoomState, msg: ServerMessage) {
+    for peer in room.peers.values() {
+        if peer.participant.is_moderator {
+            let _ = peer.tx.send(msg.clone());
+        }
+    }
+}
+
+fn clear_visitor_promotion_request(room: &mut RoomState, peer_id: &str) {
+    let before = room.visitor_promotion_requests.len();
+    room.visitor_promotion_requests.retain(|r| r.id != peer_id);
+    if room.visitor_promotion_requests.len() != before {
+        notify_moderators(
+            room,
+            ServerMessage::VisitorPromotionRequestCleared {
+                peer_id: peer_id.to_string(),
+            },
+        );
+    }
+}
+
+fn promote_next_moderator_if_needed(room: &mut RoomState) {
+    if !room.peers.is_empty()
+        && !room.peers.values().any(|p| p.participant.is_moderator)
+        && let Some(next_id) = room
+            .peers
+            .iter()
+            .find(|(_, p)| !p.participant.is_visitor)
+            .map(|(id, _)| id.clone())
+        && let Some(next_peer) = room.peers.get_mut(&next_id)
+    {
+        next_peer.participant.is_moderator = true;
+        let updated = next_peer.participant.clone();
+        broadcast_all(room, ServerMessage::ParticipantUpdated { participant: updated });
     }
 }
 
@@ -1219,6 +1372,187 @@ mod tests {
             }
         }
         assert!(saw_promoted);
+
+        sfu.shutdown();
+    }
+
+    #[tokio::test]
+    async fn visitor_promotion_request_lifecycle_and_restrictions() {
+        let pool = db::connect_and_migrate("sqlite::memory:").await.expect("init db");
+        let auth = Arc::new(AuthConfig {
+            session_secret: "test-session-secret".into(),
+            jwt_app_id: "nova-meet".into(),
+            jwt_app_secret: "test-jwt-secret".into(),
+            secure_cookies: false,
+        });
+        let sfu = SfuHandle::spawn("127.0.0.1:0", None).expect("spawn sfu");
+        let registry = RoomRegistry::new(pool, auth, sfu.clone(), vec![]);
+
+        let (host_tx, mut host_rx) = mpsc::unbounded_channel();
+        registry
+            .join_peer(
+                "promo",
+                "host-1".into(),
+                "Host".into(),
+                None,
+                None,
+                false,
+                false,
+                None,
+                None,
+                false,
+                false,
+                host_tx,
+            )
+            .await
+            .expect("host join");
+        let _ = host_rx.recv().await;
+
+        let (vis_tx, mut vis_rx) = mpsc::unbounded_channel();
+        registry
+            .join_peer(
+                "promo",
+                "vis-1".into(),
+                "Clara".into(),
+                None,
+                None,
+                false,
+                false,
+                None,
+                None,
+                false,
+                true,
+                vis_tx,
+            )
+            .await
+            .expect("visitor join");
+
+        // Visitor cannot create polls or share videos with userinfo URLs.
+        registry
+            .handle_client_message(
+                "promo",
+                "vis-1",
+                ClientMessage::PollCreate {
+                    question: "Blocked?".into(),
+                    options: vec!["A".into(), "B".into()],
+                },
+            )
+            .await;
+        let mut saw_forbidden = false;
+        while let Ok(msg) = vis_rx.try_recv() {
+            if matches!(msg, ServerMessage::Error { ref code, .. } if code == "forbidden") {
+                saw_forbidden = true;
+            }
+        }
+        assert!(saw_forbidden);
+
+        registry
+            .handle_client_message(
+                "promo",
+                "host-1",
+                ClientMessage::SharedVideo {
+                    url: Some("https://user:secret@example.com/video.mp4".into()),
+                    playing: true,
+                    time_secs: 0.0,
+                },
+            )
+            .await;
+        let mut saw_invalid_url = false;
+        while let Ok(msg) = host_rx.try_recv() {
+            if matches!(msg, ServerMessage::Error { ref code, .. } if code == "invalid_url") {
+                saw_invalid_url = true;
+            }
+        }
+        assert!(saw_invalid_url);
+
+        // Visitor raises hand -> moderator receives VisitorPromotionRequested.
+        registry
+            .handle_client_message("promo", "vis-1", ClientMessage::RaiseHand { raised: true })
+            .await;
+        let mut requested = false;
+        while let Ok(msg) = host_rx.try_recv() {
+            if matches!(
+                msg,
+                ServerMessage::VisitorPromotionRequested { ref request } if request.id == "vis-1"
+            ) {
+                requested = true;
+            }
+        }
+        assert!(requested);
+
+        // Reject clears request and lowers hand; visitor remains visitor.
+        registry
+            .handle_client_message(
+                "promo",
+                "host-1",
+                ClientMessage::VisitorPromotionDecision {
+                    peer_id: "vis-1".into(),
+                    approve: false,
+                },
+            )
+            .await;
+        let mut cleared = false;
+        while let Ok(msg) = host_rx.try_recv() {
+            if matches!(
+                msg,
+                ServerMessage::VisitorPromotionRequestCleared { ref peer_id } if peer_id == "vis-1"
+            ) {
+                cleared = true;
+            }
+        }
+        assert!(cleared);
+
+        // Re-request -> approve -> promoted, then self-demote back to visitor.
+        registry
+            .handle_client_message("promo", "vis-1", ClientMessage::RaiseHand { raised: true })
+            .await;
+        registry
+            .handle_client_message(
+                "promo",
+                "host-1",
+                ClientMessage::VisitorPromotionDecision {
+                    peer_id: "vis-1".into(),
+                    approve: true,
+                },
+            )
+            .await;
+        let mut promoted = false;
+        while let Ok(msg) = vis_rx.try_recv() {
+            if matches!(msg, ServerMessage::ParticipantUpdated { ref participant } if participant.id == "vis-1" && !participant.is_visitor)
+            {
+                promoted = true;
+            }
+        }
+        assert!(promoted);
+
+        registry
+            .handle_client_message("promo", "vis-1", ClientMessage::DemoteSelfToVisitor)
+            .await;
+        let mut demoted = false;
+        while let Ok(msg) = vis_rx.try_recv() {
+            if matches!(msg, ServerMessage::ParticipantUpdated { ref participant } if participant.id == "vis-1" && participant.is_visitor && participant.audio_muted)
+            {
+                demoted = true;
+            }
+        }
+        assert!(demoted);
+
+        // Stale pointer guard (`Arc::ptr_eq`) never removes a newer room registered under the same name.
+        let old_room_arc = registry
+            .rooms
+            .get("promo")
+            .map(|r| Arc::clone(r.value()))
+            .expect("room");
+        let fresh_room = registry.get_or_load_room("fresh-room").await.expect("fresh");
+        registry.rooms.insert("promo".into(), fresh_room);
+        registry
+            .rooms
+            .remove_if("promo", |_, cur| Arc::ptr_eq(cur, &old_room_arc));
+        assert!(registry.rooms.contains_key("promo"));
+        assert!(!Arc::ptr_eq(
+            &old_room_arc,
+            &*registry.rooms.get("promo").expect("still present")
+        ));
 
         sfu.shutdown();
     }

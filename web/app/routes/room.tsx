@@ -15,6 +15,7 @@ import { ToastStack, type ToastItem } from "~/components/ToastStack";
 import { VideoStage } from "~/components/VideoStage";
 import { WhiteboardModal } from "~/components/WhiteboardModal";
 import { api } from "~/lib/api";
+import { loadAudioPrefs, saveAudioPrefs } from "~/lib/audio-prefs";
 import { createVirtualBackgroundTrack, type BlurPipeline, type VirtualBgMode } from "~/lib/blur";
 import { deriveRoomAesKey } from "~/lib/e2ee";
 import { emitExternalEvent, subscribeExternalCommands } from "~/lib/external-bridge";
@@ -77,6 +78,8 @@ export default function RoomRoute({ embedMode = false }: { embedMode?: boolean }
   const [mirrorSelf, setMirrorSelf] = useState(true);
   const [noiseSuppression, setNoiseSuppression] = useState(true);
   const [echoCancellation, setEchoCancellation] = useState(true);
+  const [participantVolumes, setParticipantVolumes] = useState<Record<string, number>>({});
+  const [locallyMutedPeers, setLocallyMutedPeers] = useState<Record<string, boolean>>({});
   const [talkWhileMutedEnabled, setTalkWhileMutedEnabled] = useState(true);
   const [soundNotifications, setSoundNotifications] = useState(false);
   const [videoQuality, setVideoQuality] = useState<VideoQualityMode>("hd");
@@ -116,6 +119,11 @@ export default function RoomRoute({ embedMode = false }: { embedMode?: boolean }
   useEffect(() => {
     soundRef.current = soundNotifications;
   }, [soundNotifications]);
+  useEffect(() => {
+    const prefs = loadAudioPrefs();
+    setNoiseSuppression(prefs.noiseSuppression);
+    setEchoCancellation(prefs.echoCancellation);
+  }, []);
 
   const initialName = searchParams.get("name") || "";
   const jwtToken = searchParams.get("jwt") || undefined;
@@ -155,6 +163,16 @@ export default function RoomRoute({ embedMode = false }: { embedMode?: boolean }
     setCaptionsOn(false);
   }, []);
 
+  const setParticipantVolume = useCallback((peerId: string, volume: number) => {
+    const clamped = Math.max(0, Math.min(1, volume));
+    setParticipantVolumes((prev) => (clamped === 0 ? prev : { ...prev, [peerId]: clamped }));
+    setLocallyMutedPeers((prev) => ({ ...prev, [peerId]: clamped === 0 }));
+  }, []);
+
+  const toggleParticipantLocalMute = useCallback((peerId: string) => {
+    setLocallyMutedPeers((prev) => ({ ...prev, [peerId]: !prev[peerId] }));
+  }, []);
+
   const handleLeave = useCallback(() => {
     stopCaptions();
     blurRef.current?.stop();
@@ -163,6 +181,22 @@ export default function RoomRoute({ embedMode = false }: { embedMode?: boolean }
       recorderRef.current.stop();
     }
     sessionRef.current?.close();
+    setChatOpen(false);
+    setParticipantsOpen(false);
+    setWhiteboardOpen(false);
+    setSecurityOpen(false);
+    setInviteOpen(false);
+    setSharedVideoOpen(false);
+    setStatsOpen(false);
+    setSettingsTab(null);
+    setReactions([]);
+    setParticipantVolumes({});
+    setLocallyMutedPeers({});
+    setPinnedId(null);
+    setUnreadChat(0);
+    setDmTarget("");
+    setElapsedSeconds(0);
+    prevMsgCountRef.current = 0;
     emitExternalEvent(roomName, "videoConferenceLeft", { roomName });
     emitExternalEvent(roomName, "readyToClose", {});
     setPhase("left");
@@ -198,6 +232,9 @@ export default function RoomRoute({ embedMode = false }: { embedMode?: boolean }
       stream: MediaStream | null;
     }) => {
       rawStreamRef.current = opts.stream;
+      const prefs = loadAudioPrefs();
+      setNoiseSuppression(prefs.noiseSuppression);
+      setEchoCancellation(prefs.echoCancellation);
       let activeStream = opts.stream;
       if (opts.bgMode !== "none" && opts.stream) {
         const pipe = createVirtualBackgroundTrack(opts.stream, opts.bgMode);
@@ -240,6 +277,12 @@ export default function RoomRoute({ embedMode = false }: { embedMode?: boolean }
               displayName: p.display_name,
             })),
           });
+          emitExternalEvent(roomName, "visitorPromotionRequestsSnapshot", {
+            requests: session.visitorPromotionRequests.map((r) => ({
+              id: r.id,
+              displayName: r.display_name,
+            })),
+          });
         },
         onReaction: (reaction) => {
           setReactions((prev) => [...prev.slice(-8), reaction]);
@@ -270,7 +313,39 @@ export default function RoomRoute({ embedMode = false }: { embedMode?: boolean }
           pushToast({ title: `${p.display_name} joined the meeting` }, 3000);
         },
         onParticipantLeft: (departed) => {
-          if (departed && soundRef.current) playChime(392, 80);
+          if (departed) {
+            setParticipantVolumes((prev) => {
+              const next = { ...prev };
+              delete next[departed.id];
+              return next;
+            });
+            setLocallyMutedPeers((prev) => {
+              const next = { ...prev };
+              delete next[departed.id];
+              return next;
+            });
+            if (soundRef.current) playChime(392, 80);
+          }
+        },
+        onVisitorPromotionRequested: (req) => {
+          if (soundRef.current) playChime(660, 120);
+          pushToast(
+            {
+              title: `${req.display_name} asks to speak`,
+              description: "Visitor promotion request",
+              actionLabel: "Approve",
+              onAction: () =>
+                session.send({ type: "visitor_promotion_decision", peer_id: req.id, approve: true }),
+            },
+            12000,
+          );
+          emitExternalEvent(roomName, "visitorPromotionRequested", {
+            id: req.id,
+            displayName: req.display_name,
+          });
+        },
+        onVisitorPromotionRequestCleared: (peerId) => {
+          emitExternalEvent(roomName, "visitorPromotionRequestCleared", { id: peerId });
         },
         onTalkWhileMuted: () => {
           pushToast(
@@ -536,6 +611,18 @@ export default function RoomRoute({ embedMode = false }: { embedMode?: boolean }
       onSubject: (subject) => session?.send({ type: "room_security", subject }),
       onPassword: (password) => session?.send({ type: "room_security", password, locked: true }),
       onMuteEveryone: () => session?.send({ type: "mute_everyone", include_video: false }),
+      onApproveVisitor: (peer_id) =>
+        session?.send({ type: "visitor_promotion_decision", peer_id, approve: true }),
+      onRejectVisitor: (peer_id) =>
+        session?.send({ type: "visitor_promotion_decision", peer_id, approve: false }),
+      onDemoteToVisitor: (peer_id) => {
+        if (!session) return;
+        if (peer_id && peer_id !== session.selfId) {
+          session.send({ type: "moderate", target_id: peer_id, action: "demote_visitor" });
+        } else {
+          session.send({ type: "demote_self_to_visitor" });
+        }
+      },
     });
   }, [
     handleLeave,
@@ -775,6 +862,7 @@ export default function RoomRoute({ embedMode = false }: { embedMode?: boolean }
             activeTab={chatTab}
             selfId={session.selfId}
             selfName={self?.display_name ?? "Me"}
+            isVisitor={session.isVisitor}
             participants={session.participants}
             messages={session.messages}
             polls={session.polls}
@@ -809,6 +897,10 @@ export default function RoomRoute({ embedMode = false }: { embedMode?: boolean }
           sharedVideo={session?.sharedVideo ?? null}
           latestSubtitle={latestSubtitle}
           captionsEnabled={captionsOn}
+          participantVolumes={participantVolumes}
+          locallyMutedPeers={locallyMutedPeers}
+          onSetParticipantVolume={setParticipantVolume}
+          onToggleParticipantLocalMute={toggleParticipantLocalMute}
           onSharedVideoControl={(playing, time_secs) =>
             session?.send({ type: "shared_video", playing, time_secs })
           }
@@ -826,10 +918,14 @@ export default function RoomRoute({ embedMode = false }: { embedMode?: boolean }
             followMeEnabled={Boolean(session.followMe?.enabled)}
             participants={session.participants}
             lobby={session.lobby}
+            visitorPromotionRequests={session.visitorPromotionRequests}
             breakouts={session.breakouts}
             onClose={() => setParticipantsOpen(false)}
             onOpenInvite={() => setInviteOpen(true)}
             onLobbyDecision={(peer_id, admit) => session.send({ type: "lobby_decision", peer_id, admit })}
+            onVisitorPromotionDecision={(peer_id, approve) =>
+              session.send({ type: "visitor_promotion_decision", peer_id, approve })
+            }
             onModerate={(target_id, action) => session.send({ type: "moderate", target_id, action })}
             onDmPeer={(peerId) => {
               setDmTarget(peerId);
@@ -885,6 +981,7 @@ export default function RoomRoute({ embedMode = false }: { embedMode?: boolean }
         onToggleNoiseSuppression={() => {
           const next = !noiseSuppression;
           setNoiseSuppression(next);
+          saveAudioPrefs({ noiseSuppression: next, echoCancellation });
           session?.applyAudioProcessing({ noiseSuppression: next, echoCancellation }).catch(() => undefined);
         }}
         onToggleMirror={() => setMirrorSelf((m) => !m)}
@@ -1039,6 +1136,7 @@ export default function RoomRoute({ embedMode = false }: { embedMode?: boolean }
           onToggleAudioProcessing={(opts) => {
             setNoiseSuppression(opts.noiseSuppression);
             setEchoCancellation(opts.echoCancellation);
+            saveAudioPrefs(opts);
             session.applyAudioProcessing(opts).catch(() => undefined);
           }}
           onToggleTalkWhileMuted={(v) => {

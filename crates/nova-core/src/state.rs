@@ -1,6 +1,6 @@
 use crate::protocol::{
     BreakoutRoom, ChatMessage, FollowMeState, LobbyEntry, Participant, Poll, RoomSecurityState, ServerMessage,
-    SharedFileMeta, SharedVideoState, SubtitleEntry, WhiteboardStroke,
+    SharedFileMeta, SharedVideoState, SubtitleEntry, VisitorPromotionRequest, WhiteboardStroke,
 };
 use std::collections::HashMap;
 
@@ -24,6 +24,7 @@ pub struct RoomSnapshot {
     pub active_speaker_id: Option<String>,
     pub participants: Vec<Participant>,
     pub lobby: Vec<LobbyEntry>,
+    pub visitor_promotion_requests: Vec<VisitorPromotionRequest>,
     pub messages: Vec<ChatMessage>,
     pub polls: Vec<Poll>,
     pub breakouts: Vec<BreakoutRoom>,
@@ -56,6 +57,7 @@ impl RoomSnapshot {
             active_speaker_id: None,
             participants: Vec::new(),
             lobby: Vec::new(),
+            visitor_promotion_requests: Vec::new(),
             messages: Vec::new(),
             polls: Vec::new(),
             breakouts: Vec::new(),
@@ -92,6 +94,10 @@ impl RoomSnapshot {
         !self.in_pip_mode && self.active_dialog == Some(ActiveDialog::VisitorJoinMeeting)
     }
 
+    pub fn reset(&mut self) {
+        *self = Self::new(self.room.clone());
+    }
+
     pub fn apply_server_event(&mut self, ev: &ServerMessage) {
         self.sdp_answer = None;
         self.pending_renegotiate_sdp = None;
@@ -111,6 +117,7 @@ impl RoomSnapshot {
                 follow_me,
                 files,
                 is_visitor,
+                visitor_promotion_requests,
                 ..
             } => {
                 self.self_id = Some(self_id.clone());
@@ -129,6 +136,7 @@ impl RoomSnapshot {
                 self.breakouts = breakouts.clone();
                 self.strokes = strokes.clone();
                 self.lobby = lobby.clone();
+                self.visitor_promotion_requests = visitor_promotion_requests.clone();
                 self.security = security.clone();
                 self.shared_video = shared_video.clone();
                 self.follow_me = follow_me.clone();
@@ -188,6 +196,7 @@ impl RoomSnapshot {
             }
             ServerMessage::ParticipantLeft { peer_id } => {
                 self.participants.retain(|p| &p.id != peer_id);
+                self.visitor_promotion_requests.retain(|r| &r.id != peer_id);
                 self.recompute_active_speaker();
             }
             ServerMessage::ChatMessage { message } => {
@@ -232,9 +241,20 @@ impl RoomSnapshot {
                     self.files.push(file.clone());
                 }
             }
+            ServerMessage::VisitorPromotionRequested { request } => {
+                if let Some(existing) = self.visitor_promotion_requests.iter_mut().find(|r| r.id == request.id) {
+                    *existing = request.clone();
+                } else {
+                    self.visitor_promotion_requests.push(request.clone());
+                }
+            }
+            ServerMessage::VisitorPromotionRequestCleared { peer_id } => {
+                self.visitor_promotion_requests.retain(|r| &r.id != peer_id);
+            }
             ServerMessage::ConferenceEnded { by_name } => {
                 self.conference_ended_by = Some(by_name.clone());
                 self.active_dialog = None;
+                self.visitor_promotion_requests.clear();
             }
             ServerMessage::Error { message, .. } => {
                 self.last_error = Some(message.clone());
@@ -309,6 +329,7 @@ mod tests {
             follow_me: None,
             files: vec![],
             is_visitor: false,
+            visitor_promotion_requests: vec![],
         });
         assert!(!snap.in_lobby);
         assert!(snap.is_moderator);
@@ -437,6 +458,7 @@ mod tests {
             follow_me: None,
             files: vec![],
             is_visitor: true,
+            visitor_promotion_requests: vec![],
         });
 
         assert!(visitor_snap.is_visitor);
@@ -504,6 +526,7 @@ mod tests {
             follow_me: None,
             files: vec![],
             is_visitor: true,
+            visitor_promotion_requests: vec![],
         });
         assert!(promoted.should_show_visitor_join_dialog());
         promoted.apply_server_event(&ServerMessage::ParticipantUpdated {
@@ -539,7 +562,79 @@ mod tests {
             follow_me: None,
             files: vec![],
             is_visitor: false,
+            visitor_promotion_requests: vec![],
         });
         assert!(!regular.should_show_visitor_join_dialog());
+    }
+
+    #[test]
+    fn visitor_promotion_requests_and_reset_state() {
+        let mut snap = RoomSnapshot::new("townhall");
+        snap.apply_server_event(&ServerMessage::Joined {
+            self_id: "mod-1".into(),
+            room: "townhall".into(),
+            is_moderator: true,
+            ice_servers: vec![],
+            participants: vec![mk_participant("mod-1", 0.0, false)],
+            messages: vec![],
+            polls: vec![],
+            breakouts: vec![],
+            strokes: vec![],
+            lobby: vec![],
+            security: RoomSecurityState {
+                locked: false,
+                lobby_enabled: false,
+                e2ee_enabled: false,
+                has_password: false,
+                subject: "Townhall".into(),
+                start_audio_muted: false,
+                start_video_muted: false,
+            },
+            shared_video: None,
+            follow_me: None,
+            files: vec![],
+            is_visitor: false,
+            visitor_promotion_requests: vec![VisitorPromotionRequest {
+                id: "v-1".into(),
+                display_name: "Clara".into(),
+                requested_at: 10,
+            }],
+        });
+        assert_eq!(snap.visitor_promotion_requests.len(), 1);
+
+        snap.apply_server_event(&ServerMessage::VisitorPromotionRequested {
+            request: VisitorPromotionRequest {
+                id: "v-2".into(),
+                display_name: "Dina".into(),
+                requested_at: 11,
+            },
+        });
+        // Re-request for v-1 updates in place preserving arrival order.
+        snap.apply_server_event(&ServerMessage::VisitorPromotionRequested {
+            request: VisitorPromotionRequest {
+                id: "v-1".into(),
+                display_name: "Clara Updated".into(),
+                requested_at: 12,
+            },
+        });
+        assert_eq!(snap.visitor_promotion_requests.len(), 2);
+        assert_eq!(snap.visitor_promotion_requests[0].id, "v-1");
+        assert_eq!(snap.visitor_promotion_requests[0].display_name, "Clara Updated");
+        assert_eq!(snap.visitor_promotion_requests[1].id, "v-2");
+
+        snap.apply_server_event(&ServerMessage::VisitorPromotionRequestCleared { peer_id: "v-1".into() });
+        assert_eq!(snap.visitor_promotion_requests.len(), 1);
+        assert_eq!(snap.visitor_promotion_requests[0].id, "v-2");
+
+        snap.apply_server_event(&ServerMessage::ParticipantLeft { peer_id: "v-2".into() });
+        assert!(snap.visitor_promotion_requests.is_empty());
+
+        snap.reset();
+        assert!(snap.self_id.is_none());
+        assert_eq!(snap.room, "townhall");
+        assert!(!snap.is_moderator);
+        assert!(snap.participants.is_empty());
+        assert!(snap.visitor_promotion_requests.is_empty());
+        assert_eq!(snap.security.subject, "townhall");
     }
 }

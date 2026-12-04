@@ -12,6 +12,8 @@ import {
   VideoOff,
   Volume2,
 } from "lucide-react";
+import { AudioTestCard } from "~/components/AudioTestCard";
+import { loadAudioPrefs, saveAudioPrefs } from "~/lib/audio-prefs";
 import { VIRTUAL_BG_PRESETS, type VirtualBgMode } from "~/lib/blur";
 
 interface PrejoinProps {
@@ -56,6 +58,9 @@ export function PrejoinView({
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [audioDeviceId, setAudioDeviceId] = useState("");
   const [videoDeviceId, setVideoDeviceId] = useState("");
+  const [noiseSuppression, setNoiseSuppression] = useState(() => loadAudioPrefs().noiseSuppression);
+  const [echoCancellation, setEchoCancellation] = useState(() => loadAudioPrefs().echoCancellation);
+  const [showAudioTest, setShowAudioTest] = useState(false);
   const [mediaWarn, setMediaWarn] = useState<string | null>(null);
   const [openMenu, setOpenMenu] = useState<"join" | "audio" | "video" | "bg" | null>(null);
 
@@ -72,8 +77,14 @@ export function PrejoinView({
     let cancelled = false;
     async function acquire() {
       try {
+        const audioConstraints: MediaTrackConstraints = {
+          ...(audioDeviceId ? { deviceId: { exact: audioDeviceId } } : {}),
+          noiseSuppression,
+          echoCancellation,
+          autoGainControl: noiseSuppression,
+        };
         const nextStream = await navigator.mediaDevices.getUserMedia({
-          audio: audioDeviceId ? { deviceId: { exact: audioDeviceId } } : true,
+          audio: audioConstraints,
           video: videoDeviceId
             ? { deviceId: { exact: videoDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
             : { width: { ideal: 1280 }, height: { ideal: 720 } },
@@ -102,7 +113,7 @@ export function PrejoinView({
         streamRef.current?.getTracks().forEach((t) => t.stop());
       }
     };
-  }, [audioDeviceId, videoDeviceId]);
+  }, [audioDeviceId, echoCancellation, noiseSuppression, videoDeviceId]);
 
   useEffect(() => {
     const v = videoRef.current;
@@ -354,6 +365,44 @@ export function PrejoinView({
                     </button>
                   ))
                 )}
+                <div className="mt-1.5 space-y-1 border-t border-[#3D3D3D] pt-1.5">
+                  <label className="flex items-center justify-between px-2 py-1 text-xs text-[#C2C2C2]">
+                    <span>Noise suppression</span>
+                    <input
+                      type="checkbox"
+                      checked={noiseSuppression}
+                      onChange={(e) => {
+                        const next = e.target.checked;
+                        setNoiseSuppression(next);
+                        saveAudioPrefs({ noiseSuppression: next, echoCancellation });
+                      }}
+                      className="h-3.5 w-3.5 accent-[#246FE5]"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between px-2 py-1 text-xs text-[#C2C2C2]">
+                    <span>Echo cancellation</span>
+                    <input
+                      type="checkbox"
+                      checked={echoCancellation}
+                      onChange={(e) => {
+                        const next = e.target.checked;
+                        setEchoCancellation(next);
+                        saveAudioPrefs({ noiseSuppression, echoCancellation: next });
+                      }}
+                      className="h-3.5 w-3.5 accent-[#246FE5]"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAudioTest((s) => !s);
+                      setOpenMenu(null);
+                    }}
+                    className="w-full rounded bg-[#246FE5]/20 px-2 py-1.5 text-left text-xs font-semibold text-[#70A5FF] hover:bg-[#246FE5]/30"
+                  >
+                    Test microphone &amp; speakers
+                  </button>
+                </div>
               </div>
             ) : null}
 
@@ -406,6 +455,12 @@ export function PrejoinView({
             ) : null}
           </div>
         </form>
+
+        {showAudioTest ? (
+          <div className="mb-3 w-full">
+            <AudioTestCard audioDeviceId={audioDeviceId || undefined} />
+          </div>
+        ) : null}
 
         {/* Bottom Device Status indicator */}
         <div className="flex items-center justify-center">

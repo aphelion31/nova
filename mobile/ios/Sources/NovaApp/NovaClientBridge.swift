@@ -264,6 +264,22 @@ public final class NovaClientBridge: ObservableObject {
         try? core.deriveE2eeKeyB64(passphrase: passphrase, generation: 1)
     }
 
+    public func answerVisitorPromotion(peerId: String, approve: Bool) {
+        if let payload = try? core.buildVisitorPromotionDecisionPayload(peerId: peerId, approve: approve) {
+            sendText(payload)
+        }
+    }
+
+    public func demoteSelfToVisitor() {
+        if let payload = try? core.buildDemoteSelfToVisitorPayload() {
+            audioMuted = true
+            videoMuted = true
+            rtcAdapter?.setAudioMuted(true)
+            rtcAdapter?.setVideoMuted(true)
+            sendText(payload)
+        }
+    }
+
     public func hideDialog() {
         snapshot = core.hideDialog()
     }
@@ -289,9 +305,13 @@ public final class NovaClientBridge: ObservableObject {
         initialOfferSent = false
         connected = false
         carMode = false
+        audioOnly = false
+        handRaised = false
         callSeconds = 0
+        reactions = []
+        errorText = nil
         selectedRoomUrl = nil
-        snapshot = core.setPipMode(enabled: false)
+        snapshot = core.reset()
     }
 
     public static func randomRoomSlug() -> String {

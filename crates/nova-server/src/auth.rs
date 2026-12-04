@@ -150,9 +150,11 @@ pub fn mint_room_jwt(
     display_name: &str,
     email: Option<&str>,
     moderator: bool,
+    visitor: bool,
     ttl_secs: i64,
 ) -> Result<String> {
     let exp = usize::try_from((Utc::now().timestamp() + ttl_secs).max(0)).unwrap_or(usize::MAX);
+    let visitor_flag = visitor.then_some(true);
     let claims = JitsiJwtClaims {
         aud: cfg.jwt_app_id.clone(),
         iss: cfg.jwt_app_id.clone(),
@@ -160,13 +162,13 @@ pub fn mint_room_jwt(
         room: room.to_string(),
         exp,
         moderator: Some(moderator),
-        visitor: None,
+        visitor: visitor_flag,
         context: Some(JitsiJwtContext {
             user: Some(JitsiJwtUser {
                 name: Some(display_name.to_string()),
                 email: email.map(ToString::to_string),
                 moderator: Some(moderator),
-                visitor: None,
+                visitor: visitor_flag,
                 avatar: None,
             }),
         }),
@@ -387,10 +389,16 @@ mod tests {
             jwt_app_secret: "jwt-secret".into(),
             secure_cookies: false,
         };
-        let jwt = mint_room_jwt(&cfg, "standup", "Alice", Some("alice@nova.dev"), true, 600).expect("mint jwt");
+        let jwt = mint_room_jwt(&cfg, "standup", "Alice", Some("alice@nova.dev"), true, false, 600).expect("mint jwt");
         let claims = verify_room_jwt(&cfg, &jwt, "standup").expect("verify jwt");
         assert_eq!(claims.room, "standup");
         assert_eq!(claims.moderator, Some(true));
+        assert_eq!(claims.visitor, None);
         assert!(verify_room_jwt(&cfg, &jwt, "other-room").is_none());
+
+        let v_jwt = mint_room_jwt(&cfg, "standup", "Viewer", None, false, true, 600).expect("mint visitor jwt");
+        let v_claims = verify_room_jwt(&cfg, &v_jwt, "standup").expect("verify visitor jwt");
+        assert_eq!(v_claims.moderator, Some(false));
+        assert_eq!(v_claims.visitor, Some(true));
     }
 }

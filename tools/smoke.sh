@@ -10,7 +10,10 @@ curl -fsS "$BASE/health" | grep -q '"ok"'
 curl -fsS "$BASE/ready" | grep -q '"ready"'
 curl -fsS "$BASE/api/status" | grep -q '"nova"'
 curl -fsS "$BASE/api/config" | grep -q '"sharedVideo":true'
+curl -fsS "$BASE/api/config" | grep -q '"visitorPromotionApi":true'
+curl -fsS "$BASE/api/config" | grep -q '"audioTest":true'
 curl -fsS "$BASE/config.js" | grep -q 'var config'
+curl -fsS "$BASE/config.js" | grep -q '"showAudioTest":true'
 curl -fsS "$BASE/interface_config.js" | grep -q '#040404'
 curl -fsS "$BASE/external_api.js" | grep -q 'JitsiMeetExternalAPI'
 
@@ -124,6 +127,29 @@ async function main() {
 
   host.send(JSON.stringify({ type: "mute_everyone", include_video: false }));
   await waitFor(() => guestMsgs.some((m) => m.type === "moderated" && m.action === "mute_audio"));
+
+  const visitor = new WebSocket(wsUrl);
+  const visitorMsgs = [];
+  await new Promise((res) => { visitor.onopen = res; });
+  visitor.onmessage = (ev) => visitorMsgs.push(JSON.parse(ev.data));
+  visitor.send(JSON.stringify({
+    type: "join",
+    display_name: "Clara",
+    password: "secret123",
+    visitor: true,
+    audio_muted: true,
+    video_muted: true
+  }));
+  await waitFor(() => visitorMsgs.some((m) => m.type === "joined" && m.is_visitor === true));
+  const visitorId = visitorMsgs.find((m) => m.type === "joined").self_id;
+
+  visitor.send(JSON.stringify({ type: "raise_hand", raised: true }));
+  await waitFor(() => hostMsgs.some((m) => m.type === "visitor_promotion_requested" && m.request.id === visitorId));
+
+  host.send(JSON.stringify({ type: "visitor_promotion_decision", peer_id: visitorId, approve: true }));
+  await waitFor(() => hostMsgs.some((m) => m.type === "visitor_promotion_request_cleared" && m.peer_id === visitorId));
+  await waitFor(() => visitorMsgs.some((m) => m.type === "moderated" && m.action === "promote_visitor"));
+  visitor.close();
 
   host.send(JSON.stringify({ type: "end_conference" }));
   await waitFor(() => guestMsgs.some((m) => m.type === "conference_ended"));

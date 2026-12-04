@@ -57,6 +57,13 @@ pub struct NovaLobbyEntry {
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
+pub struct NovaVisitorPromotionRequest {
+    pub id: String,
+    pub display_name: String,
+    pub requested_at: i64,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
 pub struct NovaChatMessage {
     pub id: String,
     pub sender_id: String,
@@ -118,6 +125,7 @@ pub struct NovaRoomSnapshot {
     pub active_speaker_id: Option<String>,
     pub participants: Vec<NovaParticipant>,
     pub lobby: Vec<NovaLobbyEntry>,
+    pub visitor_promotion_requests: Vec<NovaVisitorPromotionRequest>,
     pub messages: Vec<NovaChatMessage>,
     pub polls: Vec<NovaPoll>,
     pub breakouts: Vec<NovaBreakoutRoom>,
@@ -169,6 +177,15 @@ impl From<&RoomSnapshot> for NovaRoomSnapshot {
                     peer_id: l.peer_id.clone(),
                     display_name: l.display_name.clone(),
                     requested_at: l.requested_at,
+                })
+                .collect(),
+            visitor_promotion_requests: s
+                .visitor_promotion_requests
+                .iter()
+                .map(|r| NovaVisitorPromotionRequest {
+                    id: r.id.clone(),
+                    display_name: r.display_name.clone(),
+                    requested_at: r.requested_at,
                 })
                 .collect(),
             messages: s
@@ -240,6 +257,60 @@ pub fn validate_room_slug(room: String) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
+/// Checks whether `raw` is a safe `http://` or `https://` URL with a host and no userinfo (`user:pass@`).
+pub fn is_safe_http_url(raw: &str) -> bool {
+    let Ok(parsed) = Url::parse(raw.trim()) else {
+        return false;
+    };
+    matches!(parsed.scheme(), "http" | "https")
+        && parsed.host_str().is_some()
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
+}
+
+/// Strips leading `http://`/`https://` and safely percent-decodes UTF-8 sequences without failing on malformed escapes.
+#[uniffi::export]
+pub fn safe_decode_uri(raw: String) -> String {
+    let trimmed = raw.trim();
+    let lower = trimmed.get(..8).unwrap_or(trimmed).to_ascii_lowercase();
+    let cleaned = if lower.starts_with("https://") {
+        &trimmed[8..]
+    } else if lower.starts_with("http://") {
+        &trimmed[7..]
+    } else {
+        trimmed
+    };
+
+    let bytes = cleaned.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if i + 2 >= bytes.len() {
+                return cleaned.to_string();
+            }
+            let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) else {
+                return cleaned.to_string();
+            };
+            out.push((hi << 4) | lo);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| cleaned.to_string())
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
 /// Parses a meeting URL (e.g., `https://meet.example.com/room/standup?jwt=...` or `http://127.0.0.1:3000/standup`).
 #[uniffi::export]
 pub fn parse_nova_meeting_url(raw_url: String) -> Result<NovaParsedMeetingUrl, NovaCoreError> {
@@ -250,6 +321,11 @@ pub fn parse_nova_meeting_url(raw_url: String) -> Result<NovaParsedMeetingUrl, N
         format!("https://{trimmed}")
     };
     let parsed = Url::parse(&normalized).map_err(|e| NovaCoreError::InvalidUrl { detail: e.to_string() })?;
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(NovaCoreError::InvalidUrl {
+            detail: "meeting URL must not include userinfo".into(),
+        });
+    }
     let host = parsed.host_str().ok_or_else(|| NovaCoreError::InvalidUrl {
         detail: "missing host".into(),
     })?;
@@ -534,6 +610,24 @@ impl NovaClientCore {
         NovaRoomSnapshot::from(&*guard)
     }
 
+    pub fn build_visitor_promotion_decision_payload(
+        &self,
+        peer_id: String,
+        approve: bool,
+    ) -> Result<String, NovaCoreError> {
+        serialize_client_msg(&ClientMessage::VisitorPromotionDecision { peer_id, approve })
+    }
+
+    pub fn build_demote_self_to_visitor_payload(&self) -> Result<String, NovaCoreError> {
+        serialize_client_msg(&ClientMessage::DemoteSelfToVisitor)
+    }
+
+    pub fn reset(&self) -> NovaRoomSnapshot {
+        let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        guard.reset();
+        NovaRoomSnapshot::from(&*guard)
+    }
+
     pub fn derive_e2ee_key_b64(&self, passphrase: String, generation: u32) -> Result<String, NovaCoreError> {
         let room = {
             let guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -563,6 +657,28 @@ mod tests {
         assert!(!ok.visitor);
 
         assert!(parse_nova_meeting_url("https://meet.nova.dev/room/bad room!".into()).is_err());
+        assert!(parse_nova_meeting_url("https://user:pass@meet.nova.dev/room/standup".into()).is_err());
+
+        assert!(is_safe_http_url("https://meet.nova.dev/avatar.png"));
+        assert!(!is_safe_http_url("https://user:pass@meet.nova.dev/avatar.png"));
+        assert!(!is_safe_http_url("javascript:alert(1)"));
+
+        assert_eq!(
+            safe_decode_uri("https://meet.jit.si/my%20meeting".into()),
+            "meet.jit.si/my meeting"
+        );
+        assert_eq!(
+            safe_decode_uri("https://meet.jit.si/test%FFroom".into()),
+            "meet.jit.si/test%FFroom"
+        );
+        assert_eq!(
+            safe_decode_uri("https://meet.jit.si/meeting%".into()),
+            "meet.jit.si/meeting%"
+        );
+        assert_eq!(
+            safe_decode_uri("https://meet.jit.si/room%2".into()),
+            "meet.jit.si/room%2"
+        );
     }
 
     #[test]
@@ -597,6 +713,7 @@ mod tests {
             follow_me: None,
             files: vec![],
             is_visitor: false,
+            visitor_promotion_requests: vec![],
         })
         .expect("serialize joined");
         let snap = core.apply_server_json(joined).expect("apply joined");
@@ -655,6 +772,7 @@ mod tests {
             follow_me: None,
             files: vec![],
             is_visitor: true,
+            visitor_promotion_requests: vec![],
         })
         .expect("serialize visitor joined");
         let snap1 = visitor_core.apply_server_json(v_joined).expect("apply visitor joined");
@@ -676,5 +794,19 @@ mod tests {
         let snap_after_exit = visitor_core.set_pip_mode(false);
         assert_eq!(snap_after_exit.active_dialog, None);
         assert!(!snap_after_exit.show_visitor_join_dialog);
+
+        let promo_payload = visitor_core
+            .build_visitor_promotion_decision_payload("v1".into(), true)
+            .expect("promo decision payload");
+        assert!(promo_payload.contains(r#""type":"visitor_promotion_decision""#));
+        let demote_payload = visitor_core
+            .build_demote_self_to_visitor_payload()
+            .expect("demote self payload");
+        assert!(demote_payload.contains(r#""type":"demote_self_to_visitor""#));
+
+        let reset_snap = visitor_core.reset();
+        assert!(reset_snap.self_id.is_none());
+        assert!(!reset_snap.is_visitor);
+        assert!(reset_snap.visitor_promotion_requests.is_empty());
     }
 }

@@ -1,25 +1,7 @@
 import { useEffect, useRef } from "react";
-import { Crown, Hand, MicOff, Monitor, Pin, PinOff, PlaySquare, X } from "lucide-react";
+import { Crown, Hand, MicOff, Monitor, Pin, PinOff, PlaySquare, Volume2, VolumeX, X } from "lucide-react";
+import { extractYoutubeId } from "~/lib/audio-prefs";
 import type { FloatingReaction, Participant, SharedVideoState, SubtitleEntry } from "~/lib/rtc";
-
-function extractYoutubeId(rawUrl: string): string | null {
-  try {
-    const u = new URL(rawUrl);
-    let candidate = "";
-    if (u.hostname.includes("youtu.be")) {
-      candidate = u.pathname.replace(/^\//, "").split("/")[0] || "";
-    } else if (u.hostname.includes("youtube.com") || u.hostname.includes("youtube-nocookie.com")) {
-      candidate =
-        u.searchParams.get("v") ||
-        (u.pathname.startsWith("/shorts/") ? u.pathname.split("/")[2] : "") ||
-        (u.pathname.startsWith("/embed/") ? u.pathname.split("/")[2] : "") ||
-        "";
-    }
-    return /^[a-zA-Z0-9_-]{11}$/.test(candidate) ? candidate : null;
-  } catch {
-    return null;
-  }
-}
 
 interface VideoTileProps {
   participant: Participant;
@@ -29,6 +11,10 @@ interface VideoTileProps {
   isActiveSpeaker: boolean;
   isPinned: boolean;
   isScreen?: boolean;
+  volume?: number;
+  mutedLocally?: boolean;
+  onSetVolume?: (id: string, volume: number) => void;
+  onToggleLocalMute?: (id: string) => void;
   onTogglePin: (id: string) => void;
 }
 
@@ -40,6 +26,10 @@ function VideoTile({
   isActiveSpeaker,
   isPinned,
   isScreen = false,
+  volume = 1,
+  mutedLocally = false,
+  onSetVolume,
+  onToggleLocalMute,
   onTogglePin,
 }: VideoTileProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -70,11 +60,12 @@ function VideoTile({
     if (!a) return;
     if (hasAudio && stream) {
       if (a.srcObject !== stream) a.srcObject = stream;
+      a.volume = mutedLocally ? 0 : Math.min(1, Math.max(0, volume));
       a.play().catch(() => undefined);
     } else {
       a.srcObject = null;
     }
-  }, [stream, hasAudio]);
+  }, [stream, hasAudio, volume, mutedLocally]);
 
   const initials = participant.display_name
     .split(/\s+/)
@@ -153,11 +144,39 @@ function VideoTile({
           </span>
         </div>
 
-        {participant.audio_muted ? (
-          <span className="flex h-6 w-6 items-center justify-center rounded-[4px] bg-[#141414]/85 text-[#F24D5F]">
-            <MicOff className="h-3.5 w-3.5" />
-          </span>
-        ) : null}
+        <div className="flex items-center gap-1.5">
+          {!isSelf && !isScreen && onSetVolume && onToggleLocalMute ? (
+            <div className="hidden items-center gap-1 rounded-[4px] bg-[#141414]/85 px-1.5 py-0.5 text-white group-hover:flex group-focus-within:flex">
+              <button
+                type="button"
+                onClick={() => onToggleLocalMute(participant.id)}
+                aria-label={mutedLocally ? "Unmute for me" : "Mute for me"}
+                title={mutedLocally ? "Unmute for me" : "Mute for me"}
+                className="rounded p-0.5 text-[#C2C2C2] hover:bg-[#3D3D3D] hover:text-white"
+              >
+                {mutedLocally || volume === 0 ? (
+                  <VolumeX className="h-3.5 w-3.5 text-[#F24D5F]" />
+                ) : (
+                  <Volume2 className="h-3.5 w-3.5" />
+                )}
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={mutedLocally ? 0 : Math.round(volume * 100)}
+                aria-label={`Volume for ${participant.display_name}`}
+                onChange={(e) => onSetVolume(participant.id, Number(e.target.value) / 100)}
+                className="h-1 w-14 accent-[#246FE5]"
+              />
+            </div>
+          ) : null}
+          {participant.audio_muted ? (
+            <span className="flex h-6 w-6 items-center justify-center rounded-[4px] bg-[#141414]/85 text-[#F24D5F]">
+              <MicOff className="h-3.5 w-3.5" />
+            </span>
+          ) : null}
+        </div>
       </div>
     </div>
   );
@@ -178,6 +197,10 @@ interface VideoStageProps {
   sharedVideo: SharedVideoState | null;
   latestSubtitle: SubtitleEntry | null;
   captionsEnabled: boolean;
+  participantVolumes?: Record<string, number>;
+  locallyMutedPeers?: Record<string, boolean>;
+  onSetParticipantVolume?: (peerId: string, volume: number) => void;
+  onToggleParticipantLocalMute?: (peerId: string) => void;
   onSharedVideoControl: (playing: boolean, timeSecs: number) => void;
   onStopSharedVideo: () => void;
   onTogglePin: (id: string) => void;
@@ -199,6 +222,10 @@ export function VideoStage({
   sharedVideo,
   latestSubtitle,
   captionsEnabled,
+  participantVolumes = {},
+  locallyMutedPeers = {},
+  onSetParticipantVolume,
+  onToggleParticipantLocalMute,
   onSharedVideoControl,
   onStopSharedVideo,
   onTogglePin,
@@ -334,6 +361,10 @@ export function VideoStage({
                     mirrorSelf={mirrorSelf}
                     isActiveSpeaker={p.id === activeSpeakerId}
                     isPinned={pinnedId === p.id}
+                    volume={participantVolumes[p.id] ?? 1}
+                    mutedLocally={Boolean(locallyMutedPeers[p.id])}
+                    onSetVolume={onSetParticipantVolume}
+                    onToggleLocalMute={onToggleParticipantLocalMute}
                     onTogglePin={onTogglePin}
                   />
                 </div>
@@ -352,6 +383,10 @@ export function VideoStage({
               mirrorSelf={mirrorSelf}
               isActiveSpeaker={p.id === activeSpeakerId}
               isPinned={pinnedId === p.id}
+              volume={participantVolumes[p.id] ?? 1}
+              mutedLocally={Boolean(locallyMutedPeers[p.id])}
+              onSetVolume={onSetParticipantVolume}
+              onToggleLocalMute={onToggleParticipantLocalMute}
               onTogglePin={onTogglePin}
             />
           ))}

@@ -160,10 +160,10 @@ try {
   await pageA.getByRole("button", { name: "Participants", exact: true }).click();
   await pageA.getByRole("button", { name: "Invite Someone" }).waitFor({ timeout: 5000 });
 
-  await pageA.getByRole("button", { name: "Polls", exact: true }).click();
+  await pageA.getByRole("tab", { name: "Polls", exact: true }).click();
   await pageA.getByPlaceholder("Ask a question...").fill("Ready for mobile UniFFI demo?");
   await pageA.getByRole("button", { name: "Create poll" }).click();
-  await pageB.getByRole("button", { name: "Polls", exact: true }).click();
+  await pageB.getByRole("tab", { name: "Polls", exact: true }).click();
   await pageB.getByText("Ready for mobile UniFFI demo?").waitFor({ timeout: 8000 });
   await pageB.getByRole("button", { name: /Yes/ }).click();
   await pageA.getByText("1 (100%)").waitFor({ timeout: 8000 });
@@ -189,7 +189,7 @@ try {
     }),
   });
   assert.equal(upRes.ok, true, "file upload failed");
-  await pageB.getByRole("button", { name: "Files", exact: true }).click();
+  await pageB.getByRole("tab", { name: "Files", exact: true }).click();
   await pageB.getByText("sprint-notes.txt").waitFor({ timeout: 5000 });
   console.log("Verified room file upload & WS broadcast");
 
@@ -280,6 +280,14 @@ try {
     0,
     "JoinMeetingDialog reappeared after PiP transition"
   );
+  // Visitor requests promotion via Raise Hand -> Moderator approves in Participants drawer
+  await pageV.getByRole("button", { name: "Raise hand", exact: true }).click();
+  await pageA.getByRole("button", { name: "Participants", exact: true }).click();
+  await pageA.getByText("Visitor requests (1)").waitFor({ timeout: 8000 });
+  await pageA.getByRole("button", { name: "Approve", exact: true }).first().click();
+  await pageV.getByText("promote visitor applied by").waitFor({ timeout: 8000 });
+  await pageA.getByRole("button", { name: "Close participants pane" }).click();
+  console.log("Verified visitor promotion request raise-hand -> moderator Approve lifecycle");
   await ctxV.close();
 
   // 9. Drop-in Jitsi External API embed test
@@ -299,6 +307,22 @@ try {
   await embedPage.waitForFunction(() => document.querySelector("iframe") !== null, undefined, { timeout: 8000 });
   const iframeCount = await embedPage.locator("iframe").count();
   assert.equal(iframeCount, 1, "external_api.js did not mount iframe");
+  const hasVisitorApi = await embedPage.evaluate(async () => {
+    const reqs = await window.api.getVisitorPromotionRequests();
+    window.api.executeCommand("approveVisitor", "noop");
+    return typeof window.api.getVisitorPromotionRequests === "function" && Array.isArray(reqs);
+  });
+  assert.equal(hasVisitorApi, true, "external_api.js missing getVisitorPromotionRequests()");
+  const extJs = await (await fetch(`${BASE}/external_api.js`)).text();
+  for (const sym of [
+    "approve-visitor",
+    "reject-visitor",
+    "demote-to-visitor",
+    "visitorPromotionRequested",
+    "visitorPromotionRequestCleared",
+  ]) {
+    assert.ok(extJs.includes(sym), `external_api.js missing ${sym}`);
+  }
   await embedPage.waitForTimeout(500);
   await embedPage.evaluate(() => window.api.dispose());
   await embedPage.close();
