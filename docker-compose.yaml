@@ -4,6 +4,7 @@ services:
       context: .
       dockerfile: ./docker/nginx/Dockerfile
     image: nova-nginx:1.1.1
+    pull_policy: build
     ports:
       - "127.0.0.1:${NGINX_PORT:-8080}:80"
     read_only: true
@@ -13,7 +14,20 @@ services:
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
+    init: true
+    mem_limit: 64m
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/health >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     depends_on:
       axum:
         condition: service_healthy
@@ -24,6 +38,7 @@ services:
       context: .
       dockerfile: ./docker/axum/Dockerfile
     image: nova-axum:1.1.1
+    pull_policy: build
     env_file:
       - path: .env
         required: false
@@ -49,6 +64,7 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
     init: true
+    pids_limit: 256
     mem_limit: 256m
     cpus: 2
     restart: unless-stopped
@@ -58,6 +74,11 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks: [nova]
 
 volumes:
