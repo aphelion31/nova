@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Crown, Hand, MicOff, Monitor, Pin, PinOff, PlaySquare, Volume2, VolumeX, X } from "lucide-react";
 import { extractYoutubeId } from "~/lib/audio-prefs";
+import { portrait } from "~/lib/portrait";
 import type { FloatingReaction, Participant, SharedVideoState, SubtitleEntry } from "~/lib/rtc";
 
 interface VideoTileProps {
@@ -74,6 +75,8 @@ function VideoTile({
     .slice(0, 2)
     .toUpperCase();
 
+  const inkfolk = portrait(participant.display_name);
+
   const speakingBarActive = !participant.audio_muted && participant.audio_level > 0.08;
 
   return (
@@ -100,12 +103,15 @@ function VideoTile({
         <img
           src={validAvatar}
           alt={participant.display_name}
+          onError={(e) => {
+            if (inkfolk) e.currentTarget.src = inkfolk;
+          }}
           className="h-20 w-20 rounded-full border border-[#3D3D3D] object-cover"
         />
       ) : (
         <div className="flex flex-col items-center justify-center gap-2">
           <div className="flex h-20 w-20 items-center justify-center rounded-full border border-[#3D3D3D] bg-[#4687ED]/25 text-xl font-semibold text-white">
-            {initials || "?"}
+            {inkfolk ? <img src={inkfolk} alt="" className="h-full w-full rounded-full" /> : initials || "?"}
           </div>
           {participant.video_muted ? <span className="text-[11px] text-[#A3A3A3]">Camera off</span> : null}
         </div>

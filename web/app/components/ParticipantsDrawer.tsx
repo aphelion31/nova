@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Check, Crown, Eye, MessageSquare, Mic, MicOff, Search, UserMinus, UserPlus, VideoOff, X } from "lucide-react";
+import { portrait } from "~/lib/portrait";
 import type { BreakoutRoom, LobbyEntry, Participant, VisitorPromotionRequest } from "~/lib/rtc";
 
 interface ParticipantsDrawerProps {
@@ -138,7 +139,18 @@ export function ParticipantsDrawer(props: ParticipantsDrawerProps) {
             <div key={p.id} className="group flex items-center justify-between gap-2 rounded-[6px] bg-[#292929] px-3 py-2">
               <div className="flex min-w-0 items-center gap-2.5">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#4687ED]/25 text-xs font-semibold text-white">
-                  {p.display_name.slice(0, 2).toUpperCase()}
+                  {portrait(p.display_name) ? (
+                    <img
+                      src={p.avatar_url && /^https?:\/\//i.test(p.avatar_url) ? p.avatar_url : portrait(p.display_name)}
+                      alt=""
+                      onError={(e) => {
+                        e.currentTarget.src = portrait(p.display_name);
+                      }}
+                      className="h-full w-full rounded-full object-cover"
+                    />
+                  ) : (
+                    p.display_name.slice(0, 2).toUpperCase()
+                  )}
                 </div>
                 <div className="min-w-0">
                   <p className="flex items-center gap-1 truncate text-xs font-semibold">
