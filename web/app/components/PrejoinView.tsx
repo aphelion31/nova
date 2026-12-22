@@ -13,6 +13,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { AudioTestCard } from "~/components/AudioTestCard";
+import { portrait } from "~/lib/portrait";
 import { loadAudioPrefs, saveAudioPrefs } from "~/lib/audio-prefs";
 import { VIRTUAL_BG_PRESETS, type VirtualBgMode } from "~/lib/blur";
 
@@ -492,7 +493,11 @@ export function PrejoinView({
         ) : (
           <div className="flex flex-col items-center justify-center gap-3">
             <div className="flex h-36 w-36 items-center justify-center rounded-full border border-[#3D3D3D] bg-[#292929] text-4xl font-semibold text-white">
-              {initials || "?"}
+              {displayName.trim() ? (
+                <img src={portrait(displayName)} alt="" className="h-full w-full rounded-full" />
+              ) : (
+                initials || "?"
+              )}
             </div>
             <span className="text-xs font-medium text-[#A3A3A3]">Camera is turned off</span>
           </div>
