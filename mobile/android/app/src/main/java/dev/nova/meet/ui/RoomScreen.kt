@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.nova.meet.NovaClientController
 import kotlinx.coroutines.delay
@@ -38,6 +41,7 @@ fun RoomScreen(controller: NovaClientController) {
     val videoMuted by controller.videoMuted.collectAsState()
     val carMode by controller.carMode.collectAsState()
     val tileView by controller.tileView.collectAsState()
+    val audioRoute by controller.audioRoute.collectAsState()
     val reactions by controller.reactions.collectAsState()
     var activeSheet by remember { mutableStateOf<String?>(null) }
     var elapsedSec by remember { mutableIntStateOf(0) }
@@ -58,16 +62,34 @@ fun RoomScreen(controller: NovaClientController) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text(snapshot.security.subject, style = MaterialTheme.typography.titleMedium)
-                    Text("$timerText • ${snapshot.participants.size} peers", style = MaterialTheme.typography.bodySmall)
-                }
-                OutlinedButton(onClick = { controller.toggleCarMode() }) {
-                    Text(if (carMode) "Video UI" else "Car Mode")
+            if (!snapshot.inPipMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text(
+                            if (snapshot.isVisitor) "${snapshot.security.subject} (Viewer)" else snapshot.security.subject,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text("$timerText • ${snapshot.participants.size} peers", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = { controller.cycleAudioRoute() },
+                            modifier = Modifier.semantics { contentDescription = "Audio route ${audioRoute.label}" }
+                        ) {
+                            Text(audioRoute.label)
+                        }
+                        OutlinedButton(
+                            onClick = { controller.toggleCarMode() },
+                            modifier = Modifier.semantics {
+                                contentDescription = if (carMode) "Switch to video view" else "Switch to car mode"
+                            }
+                        ) {
+                            Text(if (carMode) "Video UI" else "Car Mode")
+                        }
+                    }
                 }
             }
 
@@ -122,24 +144,49 @@ fun RoomScreen(controller: NovaClientController) {
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick = { controller.toggleAudio() }) {
-                    Text(if (audioMuted) "Unmute" else "Mute")
+            if (!snapshot.inPipMode) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (snapshot.isVisitor) {
+                        OutlinedButton(onClick = { controller.toggleHand() }) {
+                            Text("Raise Hand")
+                        }
+                    } else {
+                        OutlinedButton(onClick = { controller.toggleAudio() }) {
+                            Text(if (audioMuted) "Unmute" else "Mute")
+                        }
+                        OutlinedButton(onClick = { controller.toggleVideo() }) {
+                            Text(if (videoMuted) "Cam On" else "Cam Off")
+                        }
+                    }
+                    OutlinedButton(onClick = { activeSheet = "chat" }) { Text("Chat") }
+                    OutlinedButton(onClick = { activeSheet = "peers" }) { Text("Peers") }
+                    OutlinedButton(onClick = { activeSheet = "more" }) { Text("More") }
+                    Button(onClick = { controller.leave() }) { Text("Leave") }
                 }
-                OutlinedButton(onClick = { controller.toggleVideo() }) {
-                    Text(if (videoMuted) "Cam On" else "Cam Off")
-                }
-                OutlinedButton(onClick = { activeSheet = "chat" }) { Text("Chat") }
-                OutlinedButton(onClick = { activeSheet = "peers" }) { Text("Peers") }
-                OutlinedButton(onClick = { activeSheet = "more" }) { Text("More") }
-                Button(onClick = { controller.leave() }) { Text("Leave") }
             }
         }
 
-        when (activeSheet) {
-            "chat" -> ChatPollsSheet(controller = controller, onDismiss = { activeSheet = null })
-            "peers" -> ParticipantsSheet(controller = controller, onDismiss = { activeSheet = null })
-            "more" -> OverflowSheet(controller = controller, onDismiss = { activeSheet = null })
+        if (snapshot.showVisitorJoinDialog) {
+            AlertDialog(
+                onDismissRequest = { controller.hideDialog() },
+                title = { Text("Joining meeting") },
+                text = {
+                    Text("You're currently a viewer in this conference.\n\nIf you wish to speak, please raise your hand below and wait for the moderator's approval.")
+                },
+                confirmButton = {
+                    Button(onClick = { controller.hideDialog() }) {
+                        Text("OK")
+                    }
+                }
+            )
+        }
+
+        if (!snapshot.inPipMode) {
+            when (activeSheet) {
+                "chat" -> ChatPollsSheet(controller = controller, onDismiss = { activeSheet = null })
+                "peers" -> ParticipantsSheet(controller = controller, onDismiss = { activeSheet = null })
+                "more" -> OverflowSheet(controller = controller, onDismiss = { activeSheet = null })
+            }
         }
     }
 }

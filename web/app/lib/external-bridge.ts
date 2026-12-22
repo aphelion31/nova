@@ -24,6 +24,9 @@ export interface ExternalCommandHandlers {
   onSubject?: (subject: string) => void;
   onPassword?: (password: string) => void;
   onMuteEveryone?: () => void;
+  onApproveVisitor?: (id: string) => void;
+  onRejectVisitor?: (id: string) => void;
+  onDemoteToVisitor?: (id?: string) => void;
 }
 
 export function subscribeExternalCommands(handlers: ExternalCommandHandlers): () => void {
@@ -91,6 +94,15 @@ export function subscribeExternalCommands(handlers: ExternalCommandHandlers): ()
         break;
       case "mute-everyone":
         handlers.onMuteEveryone?.();
+        break;
+      case "approve-visitor":
+        if (typeof args[0] === "string") handlers.onApproveVisitor?.(args[0]);
+        break;
+      case "reject-visitor":
+        if (typeof args[0] === "string") handlers.onRejectVisitor?.(args[0]);
+        break;
+      case "demote-to-visitor":
+        handlers.onDemoteToVisitor?.(typeof args[0] === "string" ? args[0] : undefined);
         break;
       default:
         break;

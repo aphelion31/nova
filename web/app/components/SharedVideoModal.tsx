@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { PlaySquare, X } from "lucide-react";
+import { isSafeHttpUrl } from "~/lib/audio-prefs";
 
 export function SharedVideoModal({
   currentUrl,
@@ -18,8 +19,8 @@ export function SharedVideoModal({
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = url.trim();
-    if (!/^https?:\/\//i.test(clean)) {
-      setErr("Enter a valid https:// or http:// video or YouTube URL.");
+    if (!isSafeHttpUrl(clean)) {
+      setErr("Enter a valid https:// or http:// video or YouTube URL without credentials.");
       return;
     }
     setErr(null);

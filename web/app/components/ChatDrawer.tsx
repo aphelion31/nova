@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   BarChart3,
   Captions,
@@ -8,6 +8,7 @@ import {
   Paperclip,
   Plus,
   Reply,
+  Search,
   Send,
   X,
 } from "lucide-react";
@@ -21,6 +22,7 @@ interface ChatDrawerProps {
   activeTab: ChatTab;
   selfId: string | null;
   selfName: string;
+  isVisitor?: boolean;
   participants: Participant[];
   messages: ChatMessage[];
   polls: Poll[];
@@ -50,11 +52,19 @@ function formatBytes(n: number): string {
 
 export function ChatDrawer(props: ChatDrawerProps) {
   const [chatText, setChatText] = useState("");
+  const [chatSearch, setChatSearch] = useState("");
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [pollQ, setPollQ] = useState("");
   const [pollOpts, setPollOpts] = useState(["Yes", "No"]);
   const [uploading, setUploading] = useState(false);
   const [fileErr, setFileErr] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const visibleMessages = chatSearch.trim()
+    ? props.messages.filter((m) =>
+        `${m.sender_name} ${m.body}`.toLowerCase().includes(chatSearch.trim().toLowerCase()),
+      )
+    : props.messages;
 
   const submitChat = (e: React.FormEvent) => {
     e.preventDefault();
@@ -130,7 +140,7 @@ export function ChatDrawer(props: ChatDrawerProps) {
       </div>
 
       {/* Jitsi 4-tab header */}
-      <div className="grid grid-cols-4 border-b border-[#292929] bg-[#141414] px-2 pt-2 text-[11px] font-medium">
+      <div role="tablist" className="grid grid-cols-4 border-b border-[#292929] bg-[#141414] px-2 pt-2 text-[11px] font-medium">
         {(
           [
             { id: "chat", label: "Chat", icon: MessageSquare },
@@ -142,6 +152,10 @@ export function ChatDrawer(props: ChatDrawerProps) {
           <button
             key={t.id}
             type="button"
+            role="tab"
+            id={`${t.id}-tab`}
+            aria-selected={props.activeTab === t.id}
+            aria-controls={`${t.id}-panel`}
             onClick={() => props.onSelectTab(t.id)}
             className={`flex items-center justify-center gap-1 border-b-2 pb-2 transition ${
               props.activeTab === t.id
@@ -156,12 +170,33 @@ export function ChatDrawer(props: ChatDrawerProps) {
       </div>
 
       {props.activeTab === "chat" ? (
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div id="chat-panel" role="tabpanel" tabIndex={0} className="flex min-h-0 flex-1 flex-col">
+          <div className="border-b border-[#292929] px-3.5 py-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-[#A3A3A3]" />
+              <input
+                type="text"
+                value={chatSearch}
+                onChange={(e) => setChatSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    setChatSearch("");
+                  }
+                }}
+                placeholder="Search messages..."
+                aria-label="Search messages"
+                className="h-7 w-full rounded-[6px] border border-[#3D3D3D] bg-[#292929] pr-2.5 pl-8 text-xs text-white placeholder-[#A3A3A3] outline-none focus:border-[#4687ED]"
+              />
+            </div>
+          </div>
           <div className="flex-1 space-y-2.5 overflow-y-auto p-3.5 jitsi-scroll">
-            {props.messages.length === 0 ? (
-              <p className="py-6 text-center text-xs text-[#A3A3A3]">No messages yet.</p>
+            {visibleMessages.length === 0 ? (
+              <p className="py-6 text-center text-xs text-[#A3A3A3]">
+                {chatSearch.trim() ? "No matching messages." : "No messages yet."}
+              </p>
             ) : (
-              props.messages.map((m) => (
+              visibleMessages.map((m) => (
                 <div key={m.id} className="group rounded-[6px] bg-[#292929] px-3 py-2">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
                     <span className="font-semibold text-[#4687ED]">
@@ -256,46 +291,69 @@ export function ChatDrawer(props: ChatDrawerProps) {
       ) : null}
 
       {props.activeTab === "polls" ? (
-        <div className="flex-1 space-y-4 overflow-y-auto p-3.5 jitsi-scroll">
-          <form onSubmit={submitPoll} className="space-y-2 rounded-[6px] border border-[#3D3D3D] bg-[#292929] p-3">
-            <p className="text-xs font-semibold text-white">Create a poll</p>
-            <input
-              type="text"
-              value={pollQ}
-              onChange={(e) => setPollQ(e.target.value)}
-              placeholder="Ask a question..."
-              className="w-full rounded-[6px] border border-[#3D3D3D] bg-[#141414] px-3 py-1.5 text-xs text-white placeholder-[#A3A3A3] outline-none focus:border-[#4687ED]"
-            />
-            {pollOpts.map((opt, idx) => (
+        <div id="polls-panel" role="tabpanel" tabIndex={0} className="flex-1 space-y-4 overflow-y-auto p-3.5 jitsi-scroll">
+          {!props.isVisitor ? (
+            <form onSubmit={submitPoll} className="space-y-2 rounded-[6px] border border-[#3D3D3D] bg-[#292929] p-3">
+              <p className="text-xs font-semibold text-white">Create a poll</p>
               <input
-                key={idx}
                 type="text"
-                value={opt}
-                onChange={(e) => {
-                  const next = pollOpts.slice();
-                  next[idx] = e.target.value;
-                  setPollOpts(next);
+                value={pollQ}
+                onChange={(e) => setPollQ(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    const firstOpt = e.currentTarget.form?.querySelector<HTMLInputElement>("input[data-poll-opt='0']");
+                    firstOpt?.focus();
+                  }
                 }}
-                placeholder={`Option ${idx + 1}`}
+                placeholder="Ask a question..."
                 className="w-full rounded-[6px] border border-[#3D3D3D] bg-[#141414] px-3 py-1.5 text-xs text-white placeholder-[#A3A3A3] outline-none focus:border-[#4687ED]"
               />
-            ))}
-            <div className="flex justify-between gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setPollOpts((o) => [...o, ""])}
-                className="inline-flex items-center gap-1 rounded-[6px] bg-[#3D3D3D] px-2.5 py-1.5 text-xs text-white hover:bg-[#525252]"
-              >
-                <Plus className="h-3.5 w-3.5" /> Add option
-              </button>
-              <button
-                type="submit"
-                className="rounded-[6px] bg-[#246FE5] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#4687ED]"
-              >
-                Create poll
-              </button>
-            </div>
-          </form>
+              {pollOpts.map((opt, idx) => (
+                <input
+                  key={idx}
+                  data-poll-opt={idx}
+                  type="text"
+                  value={opt}
+                  onChange={(e) => {
+                    const next = pollOpts.slice();
+                    next[idx] = e.target.value;
+                    setPollOpts(next);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      if (idx === pollOpts.length - 1 && opt.trim()) {
+                        setPollOpts((o) => [...o, ""]);
+                      } else {
+                        const nextEl = e.currentTarget.form?.querySelector<HTMLInputElement>(
+                          `input[data-poll-opt='${idx + 1}']`,
+                        );
+                        nextEl?.focus();
+                      }
+                    }
+                  }}
+                  placeholder={`Option ${idx + 1}`}
+                  className="w-full rounded-[6px] border border-[#3D3D3D] bg-[#141414] px-3 py-1.5 text-xs text-white placeholder-[#A3A3A3] outline-none focus:border-[#4687ED]"
+                />
+              ))}
+              <div className="flex justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPollOpts((o) => [...o, ""])}
+                  className="inline-flex items-center gap-1 rounded-[6px] bg-[#3D3D3D] px-2.5 py-1.5 text-xs text-white hover:bg-[#525252]"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add option
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-[6px] bg-[#246FE5] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#4687ED]"
+                >
+                  Create poll
+                </button>
+              </div>
+            </form>
+          ) : null}
 
           {props.polls.map((poll) => {
             const totalVotes = poll.options.reduce((acc, o) => acc + o.voters.length, 0);
@@ -334,7 +392,7 @@ export function ChatDrawer(props: ChatDrawerProps) {
       ) : null}
 
       {props.activeTab === "cc" ? (
-        <div className="flex min-h-0 flex-1 flex-col p-3.5">
+        <div id="cc-panel" role="tabpanel" tabIndex={0} className="flex min-h-0 flex-1 flex-col p-3.5">
           <div className="mb-3 flex items-center justify-between gap-2">
             <button
               type="button"
@@ -376,12 +434,26 @@ export function ChatDrawer(props: ChatDrawerProps) {
       ) : null}
 
       {props.activeTab === "files" ? (
-        <div className="flex min-h-0 flex-1 flex-col p-3.5">
-          <label className="mb-3 flex cursor-pointer items-center justify-center gap-2 rounded-[6px] border border-dashed border-[#4687ED] bg-[#292929] px-3 py-2.5 text-xs font-semibold text-white hover:bg-[#3D3D3D]">
-            <FileUp className="h-4 w-4 text-[#4687ED]" />
-            <span>{uploading ? "Uploading…" : "Share file (max 5 MiB)"}</span>
-            <input type="file" onChange={handleFileChange} disabled={uploading} className="hidden" />
-          </label>
+        <div id="files-panel" role="tabpanel" tabIndex={0} className="flex min-h-0 flex-1 flex-col p-3.5">
+          {!props.isVisitor ? (
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label="Share file (max 5 MiB)"
+              onClick={() => !uploading && fileInputRef.current?.click()}
+              onKeyDown={(e) => {
+                if ((e.key === "Enter" || e.key === " ") && !uploading) {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+              className="mb-3 flex cursor-pointer items-center justify-center gap-2 rounded-[6px] border border-dashed border-[#4687ED] bg-[#292929] px-3 py-2.5 text-xs font-semibold text-white hover:bg-[#3D3D3D]"
+            >
+              <FileUp className="h-4 w-4 text-[#4687ED]" />
+              <span>{uploading ? "Uploading…" : "Share file (max 5 MiB)"}</span>
+              <input ref={fileInputRef} type="file" onChange={handleFileChange} disabled={uploading} className="hidden" />
+            </div>
+          ) : null}
           {fileErr ? <p className="mb-2 text-xs text-[#F24D5F]">{fileErr}</p> : null}
 
           <div className="flex-1 space-y-2 overflow-y-auto jitsi-scroll">

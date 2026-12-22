@@ -1,18 +1,24 @@
 import { useState } from "react";
 import { Check, Copy, X } from "lucide-react";
+import { safeDecodeUri } from "~/lib/audio-prefs";
 
 export function InviteModal({ roomName, onClose }: { roomName: string; onClose: () => void }) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedEmbed, setCopiedEmbed] = useState(false);
 
   const inviteUrl = typeof window !== "undefined" ? `${window.location.origin}/room/${encodeURIComponent(roomName)}` : "";
+  const displayInviteUrl = safeDecodeUri(inviteUrl);
   const embedSnippet =
     typeof window !== "undefined"
       ? `<script src="${window.location.origin}/external_api.js"></script>\n<script>\n  new JitsiMeetExternalAPI("${window.location.host}", { roomName: "${roomName}", parentNode: document.body });\n</script>`
       : "";
 
-  const copyText = (val: string, kind: "link" | "embed") => {
-    navigator.clipboard.writeText(val).catch(() => undefined);
+  const copyText = async (val: string, kind: "link" | "embed") => {
+    try {
+      await navigator.clipboard.writeText(val);
+    } catch {
+      return;
+    }
     if (kind === "link") {
       setCopiedLink(true);
       window.setTimeout(() => setCopiedLink(false), 1800);
@@ -42,12 +48,15 @@ export function InviteModal({ roomName, onClose }: { roomName: string; onClose: 
           <div className="flex gap-2">
             <input
               readOnly
-              value={inviteUrl}
+              aria-label="Share meeting link"
+              value={displayInviteUrl}
               className="flex-1 rounded-[6px] border border-[#3D3D3D] bg-[#292929] px-3 py-2 text-xs text-white"
             />
             <button
               type="button"
-              onClick={() => copyText(inviteUrl, "link")}
+              onClick={() => {
+                copyText(inviteUrl, "link").catch(() => undefined);
+              }}
               className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#246FE5] px-3 py-2 text-xs font-semibold text-white hover:bg-[#4687ED]"
             >
               {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
@@ -61,7 +70,9 @@ export function InviteModal({ roomName, onClose }: { roomName: string; onClose: 
             <label className="text-xs font-medium text-[#C2C2C2]">Embed meeting (/external_api.js)</label>
             <button
               type="button"
-              onClick={() => copyText(embedSnippet, "embed")}
+              onClick={() => {
+                copyText(embedSnippet, "embed").catch(() => undefined);
+              }}
               className="text-xs font-medium text-[#4687ED] hover:underline"
             >
               {copiedEmbed ? "Copied!" : "Copy snippet"}

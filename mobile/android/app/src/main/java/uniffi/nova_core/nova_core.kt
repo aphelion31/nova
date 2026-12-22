@@ -735,6 +735,8 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_nova_core_checksum_func_parse_nova_meeting_url(
     ): Int
+    external fun uniffi_nova_core_checksum_func_safe_decode_uri(
+    ): Int
     external fun uniffi_nova_core_checksum_func_validate_room_slug(
     ): Int
     external fun uniffi_nova_core_checksum_method_novaclientcore_apply_server_json(
@@ -744,6 +746,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_nova_core_checksum_method_novaclientcore_build_breakout_move_payload(
     ): Int
     external fun uniffi_nova_core_checksum_method_novaclientcore_build_chat_payload(
+    ): Int
+    external fun uniffi_nova_core_checksum_method_novaclientcore_build_demote_self_to_visitor_payload(
     ): Int
     external fun uniffi_nova_core_checksum_method_novaclientcore_build_end_conference_payload(
     ): Int
@@ -775,9 +779,25 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_nova_core_checksum_method_novaclientcore_build_subtitle_payload(
     ): Int
+    external fun uniffi_nova_core_checksum_method_novaclientcore_build_visitor_promotion_decision_payload(
+    ): Int
     external fun uniffi_nova_core_checksum_method_novaclientcore_derive_e2ee_key_b64(
     ): Int
+    external fun uniffi_nova_core_checksum_method_novaclientcore_hide_dialog(
+    ): Int
     external fun uniffi_nova_core_checksum_method_novaclientcore_parse_meeting_url(
+    ): Int
+    external fun uniffi_nova_core_checksum_method_novaclientcore_reset(
+    ): Int
+    external fun uniffi_nova_core_checksum_method_novaclientcore_set_camera_facing(
+    ): Int
+    external fun uniffi_nova_core_checksum_method_novaclientcore_set_local_camera_track(
+    ): Int
+    external fun uniffi_nova_core_checksum_method_novaclientcore_set_native_video_effect(
+    ): Int
+    external fun uniffi_nova_core_checksum_method_novaclientcore_set_pip_mode(
+    ): Int
+    external fun uniffi_nova_core_checksum_method_novaclientcore_set_virtual_background_disabled(
     ): Int
     external fun uniffi_nova_core_checksum_method_novaclientcore_snapshot(
     ): Int
@@ -818,9 +838,11 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_nova_core_fn_method_novaclientcore_build_chat_payload(`ptr`: Long,`body`: RustBuffer.ByValue,`recipientId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_nova_core_fn_method_novaclientcore_build_demote_self_to_visitor_payload(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_nova_core_fn_method_novaclientcore_build_end_conference_payload(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_nova_core_fn_method_novaclientcore_build_join_payload(`ptr`: Long,`displayName`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,`audioMuted`: Byte,`videoMuted`: Byte,uniffi_out_err: Pointer, 
+    external fun uniffi_nova_core_fn_method_novaclientcore_build_join_payload(`ptr`: Long,`displayName`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,`audioMuted`: Byte,`videoMuted`: Byte,`visitor`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_nova_core_fn_method_novaclientcore_build_lobby_decision_payload(`ptr`: Long,`peerId`: RustBuffer.ByValue,`admit`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -848,13 +870,31 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_nova_core_fn_method_novaclientcore_build_subtitle_payload(`ptr`: Long,`text`: RustBuffer.ByValue,`isFinal`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_nova_core_fn_method_novaclientcore_build_visitor_promotion_decision_payload(`ptr`: Long,`peerId`: RustBuffer.ByValue,`approve`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_nova_core_fn_method_novaclientcore_derive_e2ee_key_b64(`ptr`: Long,`passphrase`: RustBuffer.ByValue,`generation`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_nova_core_fn_method_novaclientcore_hide_dialog(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_nova_core_fn_method_novaclientcore_parse_meeting_url(`ptr`: Long,`rawUrl`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_nova_core_fn_method_novaclientcore_reset(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_nova_core_fn_method_novaclientcore_set_camera_facing(`ptr`: Long,`facing`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_nova_core_fn_method_novaclientcore_set_local_camera_track(`ptr`: Long,`trackId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_nova_core_fn_method_novaclientcore_set_native_video_effect(`ptr`: Long,`effectName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_nova_core_fn_method_novaclientcore_set_pip_mode(`ptr`: Long,`enabled`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_nova_core_fn_method_novaclientcore_set_virtual_background_disabled(`ptr`: Long,`disabled`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_nova_core_fn_method_novaclientcore_snapshot(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_nova_core_fn_func_parse_nova_meeting_url(`rawUrl`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_nova_core_fn_func_safe_decode_uri(`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_nova_core_fn_func_validate_room_slug(`room`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
@@ -980,6 +1020,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_nova_core_checksum_func_parse_nova_meeting_url() and 0xFFFF) != 57966) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_nova_core_checksum_func_safe_decode_uri() and 0xFFFF) != 38109) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_nova_core_checksum_func_validate_room_slug() and 0xFFFF) != 32323) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -995,10 +1038,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_nova_core_checksum_method_novaclientcore_build_chat_payload() and 0xFFFF) != 8440) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_nova_core_checksum_method_novaclientcore_build_demote_self_to_visitor_payload() and 0xFFFF) != 47478) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_nova_core_checksum_method_novaclientcore_build_end_conference_payload() and 0xFFFF) != 20576) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_nova_core_checksum_method_novaclientcore_build_join_payload() and 0xFFFF) != 10872) {
+    if ((lib.uniffi_nova_core_checksum_method_novaclientcore_build_join_payload() and 0xFFFF) != 35426) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_nova_core_checksum_method_novaclientcore_build_lobby_decision_payload() and 0xFFFF) != 12019) {
@@ -1040,10 +1086,34 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_nova_core_checksum_method_novaclientcore_build_subtitle_payload() and 0xFFFF) != 16368) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_nova_core_checksum_method_novaclientcore_build_visitor_promotion_decision_payload() and 0xFFFF) != 23968) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_nova_core_checksum_method_novaclientcore_derive_e2ee_key_b64() and 0xFFFF) != 20054) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_nova_core_checksum_method_novaclientcore_hide_dialog() and 0xFFFF) != 7446) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_nova_core_checksum_method_novaclientcore_parse_meeting_url() and 0xFFFF) != 5955) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_nova_core_checksum_method_novaclientcore_reset() and 0xFFFF) != 15165) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_nova_core_checksum_method_novaclientcore_set_camera_facing() and 0xFFFF) != 46424) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_nova_core_checksum_method_novaclientcore_set_local_camera_track() and 0xFFFF) != 47388) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_nova_core_checksum_method_novaclientcore_set_native_video_effect() and 0xFFFF) != 15698) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_nova_core_checksum_method_novaclientcore_set_pip_mode() and 0xFFFF) != 3801) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_nova_core_checksum_method_novaclientcore_set_virtual_background_disabled() and 0xFFFF) != 8351) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_nova_core_checksum_method_novaclientcore_snapshot() and 0xFFFF) != 24139) {
@@ -1513,9 +1583,11 @@ public interface NovaClientCoreInterface {
     
     fun `buildChatPayload`(`body`: kotlin.String, `recipientId`: kotlin.String?): kotlin.String
     
+    fun `buildDemoteSelfToVisitorPayload`(): kotlin.String
+    
     fun `buildEndConferencePayload`(): kotlin.String
     
-    fun `buildJoinPayload`(`displayName`: kotlin.String, `password`: kotlin.String?, `token`: kotlin.String?, `audioMuted`: kotlin.Boolean, `videoMuted`: kotlin.Boolean): kotlin.String
+    fun `buildJoinPayload`(`displayName`: kotlin.String, `password`: kotlin.String?, `token`: kotlin.String?, `audioMuted`: kotlin.Boolean, `videoMuted`: kotlin.Boolean, `visitor`: kotlin.Boolean): kotlin.String
     
     fun `buildLobbyDecisionPayload`(`peerId`: kotlin.String, `admit`: kotlin.Boolean): kotlin.String
     
@@ -1543,9 +1615,25 @@ public interface NovaClientCoreInterface {
     
     fun `buildSubtitlePayload`(`text`: kotlin.String, `isFinal`: kotlin.Boolean): kotlin.String
     
+    fun `buildVisitorPromotionDecisionPayload`(`peerId`: kotlin.String, `approve`: kotlin.Boolean): kotlin.String
+    
     fun `deriveE2eeKeyB64`(`passphrase`: kotlin.String, `generation`: kotlin.UInt): kotlin.String
     
+    fun `hideDialog`(): NovaRoomSnapshot
+    
     fun `parseMeetingUrl`(`rawUrl`: kotlin.String): NovaParsedMeetingUrl
+    
+    fun `reset`(): NovaRoomSnapshot
+    
+    fun `setCameraFacing`(`facing`: NovaCameraFacing): NovaNativeVideoEffectUpdate
+    
+    fun `setLocalCameraTrack`(`trackId`: kotlin.String?): NovaNativeVideoEffectUpdate
+    
+    fun `setNativeVideoEffect`(`effectName`: kotlin.String?): NovaNativeVideoEffectUpdate
+    
+    fun `setPipMode`(`enabled`: kotlin.Boolean): NovaRoomSnapshot
+    
+    fun `setVirtualBackgroundDisabled`(`disabled`: kotlin.Boolean): NovaNativeVideoEffectUpdate
     
     fun `snapshot`(): NovaRoomSnapshot
     
@@ -1732,6 +1820,20 @@ open class NovaClientCore: Disposable, AutoCloseable, NovaClientCoreInterface
     
 
     
+    @Throws(NovaCoreException::class)override fun `buildDemoteSelfToVisitorPayload`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(NovaCoreException) { _status ->
+    UniffiLib.uniffi_nova_core_fn_method_novaclientcore_build_demote_self_to_visitor_payload(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(NovaCoreException::class)override fun `buildEndConferencePayload`(): kotlin.String {
             return FfiConverterString.lift(
     callWithHandle {
@@ -1746,7 +1848,7 @@ open class NovaClientCore: Disposable, AutoCloseable, NovaClientCoreInterface
     
 
     
-    @Throws(NovaCoreException::class)override fun `buildJoinPayload`(`displayName`: kotlin.String, `password`: kotlin.String?, `token`: kotlin.String?, `audioMuted`: kotlin.Boolean, `videoMuted`: kotlin.Boolean): kotlin.String {
+    @Throws(NovaCoreException::class)override fun `buildJoinPayload`(`displayName`: kotlin.String, `password`: kotlin.String?, `token`: kotlin.String?, `audioMuted`: kotlin.Boolean, `videoMuted`: kotlin.Boolean, `visitor`: kotlin.Boolean): kotlin.String {
             return FfiConverterString.lift(
     callWithHandle {
     uniffiRustCallWithError(NovaCoreException) { _status ->
@@ -1757,7 +1859,8 @@ open class NovaClientCore: Disposable, AutoCloseable, NovaClientCoreInterface
         FfiConverterOptionalString.lower(`password`),
         FfiConverterOptionalString.lower(`token`),
         FfiConverterBoolean.lower(`audioMuted`),
-        FfiConverterBoolean.lower(`videoMuted`),_status)
+        FfiConverterBoolean.lower(`videoMuted`),
+        FfiConverterBoolean.lower(`visitor`),_status)
 }
     }
     )
@@ -1975,6 +2078,22 @@ open class NovaClientCore: Disposable, AutoCloseable, NovaClientCoreInterface
     
 
     
+    @Throws(NovaCoreException::class)override fun `buildVisitorPromotionDecisionPayload`(`peerId`: kotlin.String, `approve`: kotlin.Boolean): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(NovaCoreException) { _status ->
+    UniffiLib.uniffi_nova_core_fn_method_novaclientcore_build_visitor_promotion_decision_payload(
+        it,
+        
+        FfiConverterString.lower(`peerId`),
+        FfiConverterBoolean.lower(`approve`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(NovaCoreException::class)override fun `deriveE2eeKeyB64`(`passphrase`: kotlin.String, `generation`: kotlin.UInt): kotlin.String {
             return FfiConverterString.lift(
     callWithHandle {
@@ -1990,6 +2109,19 @@ open class NovaClientCore: Disposable, AutoCloseable, NovaClientCoreInterface
     }
     
 
+    override fun `hideDialog`(): NovaRoomSnapshot {
+            return FfiConverterTypeNovaRoomSnapshot.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_nova_core_fn_method_novaclientcore_hide_dialog(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
     
     @Throws(NovaCoreException::class)override fun `parseMeetingUrl`(`rawUrl`: kotlin.String): NovaParsedMeetingUrl {
             return FfiConverterTypeNovaParsedMeetingUrl.lift(
@@ -1999,6 +2131,89 @@ open class NovaClientCore: Disposable, AutoCloseable, NovaClientCoreInterface
         it,
         
         FfiConverterString.lower(`rawUrl`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `reset`(): NovaRoomSnapshot {
+            return FfiConverterTypeNovaRoomSnapshot.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_nova_core_fn_method_novaclientcore_reset(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `setCameraFacing`(`facing`: NovaCameraFacing): NovaNativeVideoEffectUpdate {
+            return FfiConverterTypeNovaNativeVideoEffectUpdate.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_nova_core_fn_method_novaclientcore_set_camera_facing(
+        it,
+        
+        FfiConverterTypeNovaCameraFacing.lower(`facing`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `setLocalCameraTrack`(`trackId`: kotlin.String?): NovaNativeVideoEffectUpdate {
+            return FfiConverterTypeNovaNativeVideoEffectUpdate.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_nova_core_fn_method_novaclientcore_set_local_camera_track(
+        it,
+        
+        FfiConverterOptionalString.lower(`trackId`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `setNativeVideoEffect`(`effectName`: kotlin.String?): NovaNativeVideoEffectUpdate {
+            return FfiConverterTypeNovaNativeVideoEffectUpdate.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_nova_core_fn_method_novaclientcore_set_native_video_effect(
+        it,
+        
+        FfiConverterOptionalString.lower(`effectName`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `setPipMode`(`enabled`: kotlin.Boolean): NovaRoomSnapshot {
+            return FfiConverterTypeNovaRoomSnapshot.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_nova_core_fn_method_novaclientcore_set_pip_mode(
+        it,
+        
+        FfiConverterBoolean.lower(`enabled`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `setVirtualBackgroundDisabled`(`disabled`: kotlin.Boolean): NovaNativeVideoEffectUpdate {
+            return FfiConverterTypeNovaNativeVideoEffectUpdate.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_nova_core_fn_method_novaclientcore_set_virtual_background_disabled(
+        it,
+        
+        FfiConverterBoolean.lower(`disabled`),_status)
 }
     }
     )
@@ -2197,6 +2412,44 @@ public object FfiConverterTypeNovaLobbyEntry: FfiConverterRustBuffer<NovaLobbyEn
 
 
 
+data class NovaNativeVideoEffectUpdate (
+    var `change`: NovaNativeVideoEffectChange
+    , 
+    var `snapshot`: NovaRoomSnapshot
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNovaNativeVideoEffectUpdate: FfiConverterRustBuffer<NovaNativeVideoEffectUpdate> {
+    override fun read(buf: ByteBuffer): NovaNativeVideoEffectUpdate {
+        return NovaNativeVideoEffectUpdate(
+            FfiConverterTypeNovaNativeVideoEffectChange.read(buf),
+            FfiConverterTypeNovaRoomSnapshot.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NovaNativeVideoEffectUpdate) = (
+            FfiConverterTypeNovaNativeVideoEffectChange.allocationSize(value.`change`) +
+            FfiConverterTypeNovaRoomSnapshot.allocationSize(value.`snapshot`)
+    )
+
+    override fun write(value: NovaNativeVideoEffectUpdate, buf: ByteBuffer) {
+            FfiConverterTypeNovaNativeVideoEffectChange.write(value.`change`, buf)
+            FfiConverterTypeNovaRoomSnapshot.write(value.`snapshot`, buf)
+    }
+}
+
+
+
 data class NovaParsedMeetingUrl (
     var `wsUrl`: kotlin.String
     , 
@@ -2205,6 +2458,10 @@ data class NovaParsedMeetingUrl (
     var `room`: kotlin.String
     , 
     var `token`: kotlin.String?
+    , 
+    var `visitor`: kotlin.Boolean
+    , 
+    var `nativeVideoEffect`: kotlin.String?
     
 ){
     
@@ -2225,6 +2482,8 @@ public object FfiConverterTypeNovaParsedMeetingUrl: FfiConverterRustBuffer<NovaP
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -2232,7 +2491,9 @@ public object FfiConverterTypeNovaParsedMeetingUrl: FfiConverterRustBuffer<NovaP
             FfiConverterString.allocationSize(value.`wsUrl`) +
             FfiConverterString.allocationSize(value.`httpOrigin`) +
             FfiConverterString.allocationSize(value.`room`) +
-            FfiConverterOptionalString.allocationSize(value.`token`)
+            FfiConverterOptionalString.allocationSize(value.`token`) +
+            FfiConverterBoolean.allocationSize(value.`visitor`) +
+            FfiConverterOptionalString.allocationSize(value.`nativeVideoEffect`)
     )
 
     override fun write(value: NovaParsedMeetingUrl, buf: ByteBuffer) {
@@ -2240,6 +2501,8 @@ public object FfiConverterTypeNovaParsedMeetingUrl: FfiConverterRustBuffer<NovaP
             FfiConverterString.write(value.`httpOrigin`, buf)
             FfiConverterString.write(value.`room`, buf)
             FfiConverterOptionalString.write(value.`token`, buf)
+            FfiConverterBoolean.write(value.`visitor`, buf)
+            FfiConverterOptionalString.write(value.`nativeVideoEffect`, buf)
     }
 }
 
@@ -2265,6 +2528,8 @@ data class NovaParticipant (
     var `breakoutId`: kotlin.String?
     , 
     var `speakingMs`: kotlin.ULong
+    , 
+    var `isVisitor`: kotlin.Boolean
     
 ){
     
@@ -2291,6 +2556,7 @@ public object FfiConverterTypeNovaParticipant: FfiConverterRustBuffer<NovaPartic
             FfiConverterFloat.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -2304,7 +2570,8 @@ public object FfiConverterTypeNovaParticipant: FfiConverterRustBuffer<NovaPartic
             FfiConverterBoolean.allocationSize(value.`handRaised`) +
             FfiConverterFloat.allocationSize(value.`audioLevel`) +
             FfiConverterOptionalString.allocationSize(value.`breakoutId`) +
-            FfiConverterULong.allocationSize(value.`speakingMs`)
+            FfiConverterULong.allocationSize(value.`speakingMs`) +
+            FfiConverterBoolean.allocationSize(value.`isVisitor`)
     )
 
     override fun write(value: NovaParticipant, buf: ByteBuffer) {
@@ -2318,6 +2585,7 @@ public object FfiConverterTypeNovaParticipant: FfiConverterRustBuffer<NovaPartic
             FfiConverterFloat.write(value.`audioLevel`, buf)
             FfiConverterOptionalString.write(value.`breakoutId`, buf)
             FfiConverterULong.write(value.`speakingMs`, buf)
+            FfiConverterBoolean.write(value.`isVisitor`, buf)
     }
 }
 
@@ -2474,6 +2742,22 @@ data class NovaRoomSnapshot (
     , 
     var `isModerator`: kotlin.Boolean
     , 
+    var `isVisitor`: kotlin.Boolean
+    , 
+    var `activeDialog`: NovaDialog?
+    , 
+    var `inPipMode`: kotlin.Boolean
+    , 
+    var `showVisitorJoinDialog`: kotlin.Boolean
+    , 
+    var `nativeVideoEffect`: kotlin.String?
+    , 
+    var `activeNativeVideoEffect`: kotlin.String?
+    , 
+    var `virtualBackgroundDisabled`: kotlin.Boolean
+    , 
+    var `cameraFacing`: NovaCameraFacing
+    , 
     var `inLobby`: kotlin.Boolean
     , 
     var `lobbyMessage`: kotlin.String?
@@ -2487,6 +2771,8 @@ data class NovaRoomSnapshot (
     var `participants`: List<NovaParticipant>
     , 
     var `lobby`: List<NovaLobbyEntry>
+    , 
+    var `visitorPromotionRequests`: List<NovaVisitorPromotionRequest>
     , 
     var `messages`: List<NovaChatMessage>
     , 
@@ -2521,12 +2807,21 @@ public object FfiConverterTypeNovaRoomSnapshot: FfiConverterRustBuffer<NovaRoomS
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalTypeNovaDialog.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypeNovaCameraFacing.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterSequenceTypeNovaParticipant.read(buf),
             FfiConverterSequenceTypeNovaLobbyEntry.read(buf),
+            FfiConverterSequenceTypeNovaVisitorPromotionRequest.read(buf),
             FfiConverterSequenceTypeNovaChatMessage.read(buf),
             FfiConverterSequenceTypeNovaPoll.read(buf),
             FfiConverterSequenceTypeNovaBreakoutRoom.read(buf),
@@ -2541,6 +2836,14 @@ public object FfiConverterTypeNovaRoomSnapshot: FfiConverterRustBuffer<NovaRoomS
             FfiConverterOptionalString.allocationSize(value.`selfId`) +
             FfiConverterString.allocationSize(value.`room`) +
             FfiConverterBoolean.allocationSize(value.`isModerator`) +
+            FfiConverterBoolean.allocationSize(value.`isVisitor`) +
+            FfiConverterOptionalTypeNovaDialog.allocationSize(value.`activeDialog`) +
+            FfiConverterBoolean.allocationSize(value.`inPipMode`) +
+            FfiConverterBoolean.allocationSize(value.`showVisitorJoinDialog`) +
+            FfiConverterOptionalString.allocationSize(value.`nativeVideoEffect`) +
+            FfiConverterOptionalString.allocationSize(value.`activeNativeVideoEffect`) +
+            FfiConverterBoolean.allocationSize(value.`virtualBackgroundDisabled`) +
+            FfiConverterTypeNovaCameraFacing.allocationSize(value.`cameraFacing`) +
             FfiConverterBoolean.allocationSize(value.`inLobby`) +
             FfiConverterOptionalString.allocationSize(value.`lobbyMessage`) +
             FfiConverterOptionalString.allocationSize(value.`rejectedReason`) +
@@ -2548,6 +2851,7 @@ public object FfiConverterTypeNovaRoomSnapshot: FfiConverterRustBuffer<NovaRoomS
             FfiConverterOptionalString.allocationSize(value.`activeSpeakerId`) +
             FfiConverterSequenceTypeNovaParticipant.allocationSize(value.`participants`) +
             FfiConverterSequenceTypeNovaLobbyEntry.allocationSize(value.`lobby`) +
+            FfiConverterSequenceTypeNovaVisitorPromotionRequest.allocationSize(value.`visitorPromotionRequests`) +
             FfiConverterSequenceTypeNovaChatMessage.allocationSize(value.`messages`) +
             FfiConverterSequenceTypeNovaPoll.allocationSize(value.`polls`) +
             FfiConverterSequenceTypeNovaBreakoutRoom.allocationSize(value.`breakouts`) +
@@ -2561,6 +2865,14 @@ public object FfiConverterTypeNovaRoomSnapshot: FfiConverterRustBuffer<NovaRoomS
             FfiConverterOptionalString.write(value.`selfId`, buf)
             FfiConverterString.write(value.`room`, buf)
             FfiConverterBoolean.write(value.`isModerator`, buf)
+            FfiConverterBoolean.write(value.`isVisitor`, buf)
+            FfiConverterOptionalTypeNovaDialog.write(value.`activeDialog`, buf)
+            FfiConverterBoolean.write(value.`inPipMode`, buf)
+            FfiConverterBoolean.write(value.`showVisitorJoinDialog`, buf)
+            FfiConverterOptionalString.write(value.`nativeVideoEffect`, buf)
+            FfiConverterOptionalString.write(value.`activeNativeVideoEffect`, buf)
+            FfiConverterBoolean.write(value.`virtualBackgroundDisabled`, buf)
+            FfiConverterTypeNovaCameraFacing.write(value.`cameraFacing`, buf)
             FfiConverterBoolean.write(value.`inLobby`, buf)
             FfiConverterOptionalString.write(value.`lobbyMessage`, buf)
             FfiConverterOptionalString.write(value.`rejectedReason`, buf)
@@ -2568,6 +2880,7 @@ public object FfiConverterTypeNovaRoomSnapshot: FfiConverterRustBuffer<NovaRoomS
             FfiConverterOptionalString.write(value.`activeSpeakerId`, buf)
             FfiConverterSequenceTypeNovaParticipant.write(value.`participants`, buf)
             FfiConverterSequenceTypeNovaLobbyEntry.write(value.`lobby`, buf)
+            FfiConverterSequenceTypeNovaVisitorPromotionRequest.write(value.`visitorPromotionRequests`, buf)
             FfiConverterSequenceTypeNovaChatMessage.write(value.`messages`, buf)
             FfiConverterSequenceTypeNovaPoll.write(value.`polls`, buf)
             FfiConverterSequenceTypeNovaBreakoutRoom.write(value.`breakouts`, buf)
@@ -2615,6 +2928,83 @@ public object FfiConverterTypeNovaTrackOwner: FfiConverterRustBuffer<NovaTrackOw
             FfiConverterString.write(value.`ownerPeerId`, buf)
     }
 }
+
+
+
+data class NovaVisitorPromotionRequest (
+    var `id`: kotlin.String
+    , 
+    var `displayName`: kotlin.String
+    , 
+    var `requestedAt`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNovaVisitorPromotionRequest: FfiConverterRustBuffer<NovaVisitorPromotionRequest> {
+    override fun read(buf: ByteBuffer): NovaVisitorPromotionRequest {
+        return NovaVisitorPromotionRequest(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NovaVisitorPromotionRequest) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`displayName`) +
+            FfiConverterLong.allocationSize(value.`requestedAt`)
+    )
+
+    override fun write(value: NovaVisitorPromotionRequest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`displayName`, buf)
+            FfiConverterLong.write(value.`requestedAt`, buf)
+    }
+}
+
+
+
+
+enum class NovaCameraFacing {
+    
+    FRONT,
+    BACK;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNovaCameraFacing: FfiConverterRustBuffer<NovaCameraFacing> {
+    override fun read(buf: ByteBuffer) = try {
+        NovaCameraFacing.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: NovaCameraFacing) = 4UL
+
+    override fun write(value: NovaCameraFacing, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
 
 
 
@@ -2723,6 +3113,126 @@ public object FfiConverterTypeNovaCoreError : FfiConverterRustBuffer<NovaCoreExc
 
 
 
+enum class NovaDialog {
+    
+    VISITOR_JOIN_MEETING;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNovaDialog: FfiConverterRustBuffer<NovaDialog> {
+    override fun read(buf: ByteBuffer) = try {
+        NovaDialog.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: NovaDialog) = 4UL
+
+    override fun write(value: NovaDialog, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+sealed class NovaNativeVideoEffectChange {
+    
+    object NoChange : NovaNativeVideoEffectChange()
+    
+    
+    data class Apply(
+        val `name`: kotlin.String) : NovaNativeVideoEffectChange()
+        
+    {
+        
+
+        companion object
+    }
+    
+    object Clear : NovaNativeVideoEffectChange()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNovaNativeVideoEffectChange : FfiConverterRustBuffer<NovaNativeVideoEffectChange>{
+    override fun read(buf: ByteBuffer): NovaNativeVideoEffectChange {
+        return when(buf.getInt()) {
+            1 -> NovaNativeVideoEffectChange.NoChange
+            2 -> NovaNativeVideoEffectChange.Apply(
+                FfiConverterString.read(buf),
+                )
+            3 -> NovaNativeVideoEffectChange.Clear
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: NovaNativeVideoEffectChange): ULong = when(value) {
+        is NovaNativeVideoEffectChange.NoChange -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is NovaNativeVideoEffectChange.Apply -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`name`)
+            )
+        }
+        is NovaNativeVideoEffectChange.Clear -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: NovaNativeVideoEffectChange, buf: ByteBuffer) {
+        when(value) {
+            is NovaNativeVideoEffectChange.NoChange -> {
+                buf.putInt(1)
+                Unit
+            }
+            is NovaNativeVideoEffectChange.Apply -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`name`, buf)
+                Unit
+            }
+            is NovaNativeVideoEffectChange.Clear -> {
+                buf.putInt(3)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+
 /**
  * @suppress
  */
@@ -2780,6 +3290,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeNovaDialog: FfiConverterRustBuffer<NovaDialog?> {
+    override fun read(buf: ByteBuffer): NovaDialog? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeNovaDialog.read(buf)
+    }
+
+    override fun allocationSize(value: NovaDialog?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeNovaDialog.allocationSize(value)
+        }
+    }
+
+    override fun write(value: NovaDialog?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeNovaDialog.write(value, buf)
         }
     }
 }
@@ -3007,6 +3549,34 @@ public object FfiConverterSequenceTypeNovaTrackOwner: FfiConverterRustBuffer<Lis
         }
     }
 }
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeNovaVisitorPromotionRequest: FfiConverterRustBuffer<List<NovaVisitorPromotionRequest>> {
+    override fun read(buf: ByteBuffer): List<NovaVisitorPromotionRequest> {
+        val len = buf.getInt()
+        return List<NovaVisitorPromotionRequest>(len) {
+            FfiConverterTypeNovaVisitorPromotionRequest.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<NovaVisitorPromotionRequest>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeNovaVisitorPromotionRequest.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<NovaVisitorPromotionRequest>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeNovaVisitorPromotionRequest.write(it, buf)
+        }
+    }
+}
         /**
          * Parses a meeting URL (e.g., `https://meet.example.com/room/standup?jwt=...` or `http://127.0.0.1:3000/standup`).
          */
@@ -3017,6 +3587,20 @@ public object FfiConverterSequenceTypeNovaTrackOwner: FfiConverterRustBuffer<Lis
     
         
         FfiConverterString.lower(`rawUrl`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Strips leading `http://`/`https://` and safely percent-decodes UTF-8 sequences without failing on malformed escapes.
+         */ fun `safeDecodeUri`(`raw`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_nova_core_fn_func_safe_decode_uri(
+    
+        
+        FfiConverterString.lower(`raw`),_status)
 }
     )
     }

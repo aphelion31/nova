@@ -1,4 +1,5 @@
-import { BarChart3, X } from "lucide-react";
+import { useState } from "react";
+import { BarChart3, Search, X } from "lucide-react";
 import type { Participant } from "~/lib/rtc";
 
 export function SpeakerStatsModal({
@@ -10,7 +11,11 @@ export function SpeakerStatsModal({
   selfId: string | null;
   onClose: () => void;
 }) {
+  const [search, setSearch] = useState("");
   const maxMs = Math.max(1000, ...participants.map((p) => p.speaking_ms));
+  const filtered = participants.filter((p) =>
+    p.display_name.toLowerCase().includes(search.trim().toLowerCase()),
+  );
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
@@ -29,8 +34,23 @@ export function SpeakerStatsModal({
           </button>
         </div>
 
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-[#A3A3A3]" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.preventDefault();
+            }}
+            placeholder="Search participants..."
+            aria-label="Search speaker stats"
+            className="h-8 w-full rounded-[6px] border border-[#3D3D3D] bg-[#292929] pr-3 pl-8 text-xs text-white placeholder-[#A3A3A3] outline-none focus:border-[#4687ED]"
+          />
+        </div>
+
         <div className="max-h-72 space-y-3 overflow-y-auto pr-1 jitsi-scroll">
-          {participants.map((p) => {
+          {filtered.map((p) => {
             const secs = Math.round(p.speaking_ms / 1000);
             const pct = Math.min(100, Math.round((p.speaking_ms / maxMs) * 100));
             return (

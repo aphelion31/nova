@@ -68,14 +68,15 @@ async fn main() -> Result<()> {
         Some("token") => {
             let room = args
                 .get(2)
-                .context("usage: nova token <room> [--moderator] [--name <name>]")?;
+                .context("usage: nova token <room> [--moderator] [--visitor] [--name <name>]")?;
             let moderator = args.iter().any(|a| a == "--moderator");
+            let visitor = args.iter().any(|a| a == "--visitor") && !moderator;
             let name = args
                 .windows(2)
                 .find(|w| w[0] == "--name")
                 .map(|w| w[1].as_str())
                 .unwrap_or("Host");
-            let tok = auth::mint_room_jwt(&auth_cfg, room, name, None, moderator, 3600)?;
+            let tok = auth::mint_room_jwt(&auth_cfg, room, name, None, moderator, visitor, 3600)?;
             println!("{tok}");
             return Ok(());
         }

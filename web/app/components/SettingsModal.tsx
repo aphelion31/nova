@@ -3,6 +3,7 @@ import { Globe, Keyboard, Mic, Shield, Sparkles, User, Video, X } from "lucide-r
 import { VIRTUAL_BG_PRESETS, type VirtualBgMode } from "~/lib/blur";
 import type { Lang } from "~/lib/i18n";
 import type { RoomSecurityState, VideoQualityMode } from "~/lib/rtc";
+import { AudioTestCard } from "~/components/AudioTestCard";
 
 export type SettingsTab = "audio" | "video" | "profile" | "vb" | "moderator" | "shortcuts" | "more";
 
@@ -58,6 +59,7 @@ export function SettingsModal(props: SettingsModalProps) {
   const [name, setName] = useState(props.displayName);
   const [email, setEmail] = useState(props.email);
   const [avatar, setAvatar] = useState(props.avatarUrl);
+  const [selectedMicId, setSelectedMicId] = useState("");
   const [savedMsg, setSavedMsg] = useState(false);
 
   useEffect(() => {
@@ -112,7 +114,11 @@ export function SettingsModal(props: SettingsModalProps) {
                 <div>
                   <label className="mb-1.5 block font-medium text-[#C2C2C2]">Microphone</label>
                   <select
-                    onChange={(e) => e.target.value && props.onSelectAudioDevice(e.target.value)}
+                    value={selectedMicId}
+                    onChange={(e) => {
+                      setSelectedMicId(e.target.value);
+                      if (e.target.value) props.onSelectAudioDevice(e.target.value);
+                    }}
                     className="h-9 w-full rounded-[6px] border border-[#3D3D3D] bg-[#292929] px-3 text-white outline-none"
                   >
                     <option value="">System default microphone</option>
@@ -123,6 +129,8 @@ export function SettingsModal(props: SettingsModalProps) {
                     ))}
                   </select>
                 </div>
+
+                <AudioTestCard audioDeviceId={selectedMicId || undefined} />
 
                 <label className="flex items-center justify-between rounded-[6px] border border-[#3D3D3D] bg-[#292929] px-3.5 py-2.5">
                   <span>Enable WebRTC noise suppression</span>

@@ -9,17 +9,18 @@ FROM rust:1.98-bookworm AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends cmake make g++ pkg-config \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
+ARG CARGO_BUILD_JOBS
 COPY Cargo.toml Cargo.lock ./
 COPY crates/nova-core/Cargo.toml ./crates/nova-core/Cargo.toml
 COPY crates/nova-server/Cargo.toml ./crates/nova-server/Cargo.toml
 RUN mkdir -p crates/nova-core/src crates/nova-server/src && \
     echo 'pub fn _stub() {}' > crates/nova-core/src/lib.rs && \
     echo 'fn main() {}' > crates/nova-server/src/main.rs && \
-    cargo build --release --locked -p nova-server && \
+    sh -c 'if [ -n "$CARGO_BUILD_JOBS" ]; then CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" cargo build --release --locked -p nova-server; else cargo build --release --locked -p nova-server; fi' && \
     rm -rf crates/nova-core/src crates/nova-server/src
 COPY crates ./crates
 RUN touch crates/nova-core/src/lib.rs crates/nova-server/src/main.rs && \
-    cargo build --release --locked -p nova-server
+    sh -c 'if [ -n "$CARGO_BUILD_JOBS" ]; then CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" cargo build --release --locked -p nova-server; else cargo build --release --locked -p nova-server; fi'
 
 FROM debian:bookworm-slim
 ENV DEBIAN_FRONTEND=noninteractive

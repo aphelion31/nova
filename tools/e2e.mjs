@@ -160,10 +160,10 @@ try {
   await pageA.getByRole("button", { name: "Participants", exact: true }).click();
   await pageA.getByRole("button", { name: "Invite Someone" }).waitFor({ timeout: 5000 });
 
-  await pageA.getByRole("button", { name: "Polls", exact: true }).click();
+  await pageA.getByRole("tab", { name: "Polls", exact: true }).click();
   await pageA.getByPlaceholder("Ask a question...").fill("Ready for mobile UniFFI demo?");
   await pageA.getByRole("button", { name: "Create poll" }).click();
-  await pageB.getByRole("button", { name: "Polls", exact: true }).click();
+  await pageB.getByRole("tab", { name: "Polls", exact: true }).click();
   await pageB.getByText("Ready for mobile UniFFI demo?").waitFor({ timeout: 8000 });
   await pageB.getByRole("button", { name: /Yes/ }).click();
   await pageA.getByText("1 (100%)").waitFor({ timeout: 8000 });
@@ -189,7 +189,7 @@ try {
     }),
   });
   assert.equal(upRes.ok, true, "file upload failed");
-  await pageB.getByRole("button", { name: "Files", exact: true }).click();
+  await pageB.getByRole("tab", { name: "Files", exact: true }).click();
   await pageB.getByText("sprint-notes.txt").waitFor({ timeout: 5000 });
   console.log("Verified room file upload & WS broadcast");
 
@@ -244,6 +244,52 @@ try {
   }, undefined, { timeout: 10000 });
   console.log("Verified live E2EE key derivation & continuous 2-peer video decode");
 
+  // 8b. Favicon check & Visitor JoinMeetingDialog + PiP persistence check
+  const favRes = await fetch(`${BASE}/favicon.ico`);
+  assert.equal(favRes.status, 200, "favicon.ico returned non-200");
+  assert.ok(
+    (favRes.headers.get("content-type") || "").includes("image/x-icon"),
+    "favicon.ico missing image/x-icon content-type"
+  );
+
+  const ctxV = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 2,
+    permissions: ["camera", "microphone"],
+  });
+  const pageV = await ctxV.newPage();
+  attachListeners(pageV, "Visitor");
+  await pageV.goto(`${BASE}/room/${room}?visitor=true`, { waitUntil: "networkidle" });
+  await pageV.getByRole("textbox", { name: "Your display name" }).waitFor({ timeout: 10000 });
+  await pageV.getByRole("textbox", { name: "Your display name" }).fill("Clara Viewer");
+  await pageV.getByRole("button", { name: "Join meeting", exact: true }).click();
+  await pageV.getByRole("dialog", { name: "Joining meeting" }).waitFor({ timeout: 10000 });
+  await pageV.getByText("You're currently a viewer in this conference.").waitFor({ timeout: 5000 });
+  await pageV.waitForTimeout(800);
+  await pageV.screenshot({ path: path.join(SHOT_DIR, "meeting-visitor-dialog.png") });
+  console.log("Captured meeting-visitor-dialog.png");
+  await pageV.getByRole("button", { name: "OK", exact: true }).click();
+  assert.equal(await pageV.getByRole("dialog", { name: "Joining meeting" }).count(), 0);
+  await pageV.evaluate(() => {
+    document.dispatchEvent(new Event("enterpictureinpicture", { bubbles: true }));
+    document.dispatchEvent(new Event("leavepictureinpicture", { bubbles: true }));
+  });
+  await pageV.waitForTimeout(200);
+  assert.equal(
+    await pageV.getByRole("dialog", { name: "Joining meeting" }).count(),
+    0,
+    "JoinMeetingDialog reappeared after PiP transition"
+  );
+  // Visitor requests promotion via Raise Hand -> Moderator approves in Participants drawer
+  await pageV.getByRole("button", { name: "Raise hand", exact: true }).click();
+  await pageA.getByRole("button", { name: "Participants", exact: true }).click();
+  await pageA.getByText("Visitor requests (1)").waitFor({ timeout: 8000 });
+  await pageA.getByRole("button", { name: "Approve", exact: true }).first().click();
+  await pageV.getByText("promote visitor applied by").waitFor({ timeout: 8000 });
+  await pageA.getByRole("button", { name: "Close participants pane" }).click();
+  console.log("Verified visitor promotion request raise-hand -> moderator Approve lifecycle");
+  await ctxV.close();
+
   // 9. Drop-in Jitsi External API embed test
   const embedPage = await ctxA.newPage();
   attachListeners(embedPage, "Embed");
@@ -261,6 +307,22 @@ try {
   await embedPage.waitForFunction(() => document.querySelector("iframe") !== null, undefined, { timeout: 8000 });
   const iframeCount = await embedPage.locator("iframe").count();
   assert.equal(iframeCount, 1, "external_api.js did not mount iframe");
+  const hasVisitorApi = await embedPage.evaluate(async () => {
+    const reqs = await window.api.getVisitorPromotionRequests();
+    window.api.executeCommand("approveVisitor", "noop");
+    return typeof window.api.getVisitorPromotionRequests === "function" && Array.isArray(reqs);
+  });
+  assert.equal(hasVisitorApi, true, "external_api.js missing getVisitorPromotionRequests()");
+  const extJs = await (await fetch(`${BASE}/external_api.js`)).text();
+  for (const sym of [
+    "approve-visitor",
+    "reject-visitor",
+    "demote-to-visitor",
+    "visitorPromotionRequested",
+    "visitorPromotionRequestCleared",
+  ]) {
+    assert.ok(extJs.includes(sym), `external_api.js missing ${sym}`);
+  }
   await embedPage.waitForTimeout(500);
   await embedPage.evaluate(() => window.api.dispose());
   await embedPage.close();
@@ -278,7 +340,7 @@ try {
   assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join("; ")}`);
   assert.deepEqual(failedRequests, [], `failed requests: ${failedRequests.join("; ")}`);
 
-  console.log("PASS: 2-peer WebRTC str0m SFU, Jitsi UI, Settings, Files, Chat/Polls, Whiteboard, E2EE, external_api.js, 7 screenshots, 0 errors");
+  console.log("PASS: 2-peer WebRTC str0m SFU, Jitsi UI, Visitor dialog, Settings, Files, Chat/Polls, Whiteboard, E2EE, external_api.js, 8 screenshots, 0 errors");
   await ctxA.close();
   await ctxB.close();
 } finally {
